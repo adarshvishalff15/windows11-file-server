@@ -14,7 +14,7 @@ const AppState = {
   activeWindowId: null,
   highestZIndex: 100,
   isMobile: window.innerWidth <= 768,
-  wallpaper: localStorage.getItem("win11_wallpaper") || "wallpaper",
+  wallpaper: localStorage.getItem("win11_wallpaper") || "bloom",
 };
 
 // ─── Window Manager ────────────────────────────────────────

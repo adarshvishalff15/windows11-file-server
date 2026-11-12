@@ -551,14 +551,14 @@ function openAboutDialog() {
 
 const AVAILABLE_WALLPAPERS = [
   {
-    name: "Current Wallpaper",
-    file: "wallpaper",
-    desc: "Your actual Windows 11 desktop wallpaper"
-  },
-  {
     name: "Windows 11 Bloom",
     file: "bloom",
     desc: "The classic Windows 11 Bloom wallpaper"
+  },
+  {
+    name: "Windows 11 Dark",
+    file: "wallpaper",
+    desc: "Alternative Windows 11 wallpaper"
   },
 ];
 
@@ -627,7 +627,7 @@ if (document.readyState === "loading") {
 }
 
 function openPersonalization() {
-  const currentWp = (typeof AppState !== 'undefined' ? AppState.wallpaper : null) || localStorage.getItem("win11_wallpaper") || "wallpaper";
+  const currentWp = (typeof AppState !== 'undefined' ? AppState.wallpaper : null) || localStorage.getItem("win11_wallpaper") || "bloom";
   const p = UserPrefs.get();
 
   const wpCards = AVAILABLE_WALLPAPERS.map(w => `
