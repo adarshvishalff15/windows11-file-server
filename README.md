@@ -9,7 +9,8 @@ A mobile-first, secure remote file and media access platform powered by Flask. W
 - **Independent File Workspace**: This platform is an independent file and media workspace. It is **NOT** a remote desktop, VNC, RDP, screen mirroring, or mouse/screen streamer.
 - **Host Screen Privacy**: The host screen is **never** captured, recorded, or streamed.
 - **No Remote Code Execution**: Arbitrary `.exe`, `.bat`, `.cmd`, `.ps1`, or shell scripts can **never** be executed via web requests.
-- **Automatic Root Discovery**: Dynamically discovers all accessible Windows drives (`C:`, `D:`, etc.) with authentic volume labels, plus standard user library folders (`Desktop`, `Documents`, `Downloads`, `Music`, `Pictures`, `Videos`).
+- **Automatic Root Discovery**: Dynamically discovers all accessible Windows drives (`C:`, `D:`, etc.) with authentic volume labels, plus standard user library folders (`Desktop`, `Documents`, `Downloads`, `Music`, `Pictures`, `Videos`), including OneDrive-backed locations.
+- **Host Wallpaper Sync**: Automatically detects and streams the host Windows PC's active desktop wallpaper to all connected devices.
 - **Strict Path Canonicalization**: Symlink escaping and directory traversal (`../`, `..\`) are strictly prevented via `os.path.commonpath`.
 - **Default Administrator**: Pre-configured with a secure local administrator account (`admin` / `1234`), customizable via the built-in password reset tool or web management.
 
