@@ -1,0 +1,25 @@
+{
+  "admin": {
+    "username": "admin",
+    "password_hash": "scrypt:32768:8:1$VBzGLCh5zW2ZBnXc$99607bc91fd0f092da0d1823fcdfc165e691f9c18543da90e7d22667f6e324b40c702a4ef53d72f8d099733c05ad41849e1b65206f4a9d515fdbc1ecbab71e19",
+    "display_name": "Administrator",
+    "role": "admin",
+    "permissions": {
+      "read": true,
+      "download": true,
+      "upload": true,
+      "mkdir": true,
+      "rename": true,
+      "move_copy": true,
+      "delete": true,
+      "stream": true,
+      "preview": true,
+      "admin": true
+    },
+    "allowed_roots": [
+      "*"
+    ],
+    "created_at": "2026-11-13T00:00:00+00:00",
+    "disabled": false
+  }
+}

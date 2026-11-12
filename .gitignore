@@ -1,0 +1,48 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C libraries and build artifacts
+*.so
+*.dll
+*.dylib
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Environment variables and local configs
+.env
+.env.local
+.env.*.local
+
+# Server runtime data & security keys
+data/audit.log
+data/secret.key
+data/thumbnails/*
+!data/thumbnails/.gitkeep
+*.tmp
+
+# Testing and coverage caches
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Editor and IDE configurations
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Operating System files
+desktop.ini
+Thumbs.db
+ehthumbs.db
+.DS_Store

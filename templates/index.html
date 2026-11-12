@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Windows 11 Virtual Desktop - Remote File Access Platform" />
+  <title>{{ app_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/win11.css?v=3" />
+  <link rel="stylesheet" href="/static/css/viewers.css?v=3" />
+</head>
+<body>
+
+  <!-- DESKTOP WORKSPACE -->
+  <div id="desktop-screen">
+    <!-- Desktop Icons Column -->
+    <div class="desktop-icons" id="desktop-icons-area">
+      <div class="desktop-icon" ondblclick="openExplorer('this_pc','')" onclick="selectDesktopIcon(this)" title="This PC / File Explorer">
+        <div class="desktop-icon-img" data-icon="folder"></div>
+        <div class="desktop-icon-label">This PC</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openExplorer(1,'')" onclick="selectDesktopIcon(this)" title="Documents Library">
+        <div class="desktop-icon-img" data-icon="documents"></div>
+        <div class="desktop-icon-label">Documents</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openExplorer(2,'')" onclick="selectDesktopIcon(this)" title="Downloads Library">
+        <div class="desktop-icon-img" data-icon="downloads"></div>
+        <div class="desktop-icon-label">Downloads</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openExplorer(4,'')" onclick="selectDesktopIcon(this)" title="Pictures Library">
+        <div class="desktop-icon-img" data-icon="pictures"></div>
+        <div class="desktop-icon-label">Pictures</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openMusicPlayer(0,'','Windows Media Player')" onclick="selectDesktopIcon(this)" title="Windows Music Player">
+        <div class="desktop-icon-img" data-icon="music"></div>
+        <div class="desktop-icon-label">Music</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openVideoPlayer(0,'','Media Player')" onclick="selectDesktopIcon(this)" title="Media Player">
+        <div class="desktop-icon-img" data-icon="video"></div>
+        <div class="desktop-icon-label">Media Player</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openNotepad()" onclick="selectDesktopIcon(this)" title="Notepad">
+        <div class="desktop-icon-img" data-icon="notepad"></div>
+        <div class="desktop-icon-label">Notepad</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openCalculator()" onclick="selectDesktopIcon(this)" title="Calculator">
+        <div class="desktop-icon-img" data-icon="calculator"></div>
+        <div class="desktop-icon-label">Calculator</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openClockApp()" onclick="selectDesktopIcon(this)" title="Clock">
+        <div class="desktop-icon-img" data-icon="clock"></div>
+        <div class="desktop-icon-label">Clock</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openCalendarApp()" onclick="selectDesktopIcon(this)" title="Calendar">
+        <div class="desktop-icon-img" data-icon="calendar"></div>
+        <div class="desktop-icon-label">Calendar</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openStorageOverview()" onclick="selectDesktopIcon(this)" title="Storage Overview">
+        <div class="desktop-icon-img" data-icon="storage"></div>
+        <div class="desktop-icon-label">Storage</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openTransferManager()" onclick="selectDesktopIcon(this)" title="Transfer Manager">
+        <div class="desktop-icon-img" data-icon="transfer"></div>
+        <div class="desktop-icon-label">Transfers</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openRecycleBin()" onclick="selectDesktopIcon(this)" title="Recycle Bin">
+        <div class="desktop-icon-img" data-icon="recycleBin"></div>
+        <div class="desktop-icon-label">Recycle Bin</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openAdminSettings()" onclick="selectDesktopIcon(this)" title="Settings">
+        <div class="desktop-icon-img" data-icon="settings"></div>
+        <div class="desktop-icon-label">Settings</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openCursorSettings()" onclick="selectDesktopIcon(this)" title="Cursor Settings">
+        <div class="desktop-icon-img" data-icon="mouse"></div>
+        <div class="desktop-icon-label">Cursor</div>
+      </div>
+    </div>
+
+    <!-- Windows Container -->
+    <div id="windows-container"></div>
+  </div>
+
+  <!-- WINDOWS 11 TASKBAR -->
+  <nav id="taskbar" role="toolbar" aria-label="Windows taskbar">
+    <!-- Left spacer -->
+    <div class="taskbar-left"></div>
+
+    <!-- Center: Start, Search, Pinned + Open Apps -->
+    <div class="taskbar-center">
+      <!-- Start Button (Windows logo) -->
+      <button class="taskbar-btn" id="start-btn" title="Start" aria-label="Start menu">
+        <div class="start-icon-grid">
+          <span></span><span></span>
+          <span></span><span></span>
+        </div>
+      </button>
+
+      <!-- Search pill (desktop only) -->
+      <button class="taskbar-btn" id="taskbar-search-btn" role="searchbox" aria-label="Search"
+        style="width:220px;height:34px;border-radius:20px;"
+        onclick="document.getElementById('start-menu').classList.add('open');setTimeout(()=>document.getElementById('start-search-input').focus(),50);">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span style="font-size:13px;color:var(--text-secondary);">Search</span>
+      </button>
+
+      <!-- Pinned app buttons -->
+      <button class="taskbar-btn" id="taskbar-explorer-btn" title="File Explorer" data-icon="folder" onclick="openExplorer('this_pc')" aria-label="File Explorer"></button>
+      <button class="taskbar-btn" id="taskbar-media-btn" title="Media Player" data-icon="video" onclick="openMediaPlayer()" aria-label="Media Player"></button>
+      <button class="taskbar-btn" id="taskbar-notepad-btn" title="Notepad" data-icon="notepad" onclick="openNotepad()" aria-label="Notepad"></button>
+      <button class="taskbar-btn" id="taskbar-calc-btn" title="Calculator" data-icon="calculator" onclick="openCalculator()" aria-label="Calculator"></button>
+      <button class="taskbar-btn" id="taskbar-settings-btn" title="Settings" data-icon="settings" onclick="openAdminSettings()" aria-label="Settings"></button>
+    </div>
+
+    <!-- System Tray (right) -->
+    <div class="taskbar-tray">
+      <!-- Theme toggle -->
+      <button class="tray-icon-btn" id="theme-toggle-btn" title="Toggle Light/Dark" aria-label="Toggle theme">
+        <span id="theme-toggle-icon" data-icon="moon"></span>
+      </button>
+
+      <!-- Quick Settings toggle (wifi + volume + battery) -->
+      <button class="tray-qs-btn" id="quick-settings-btn" title="Quick Settings" aria-label="Quick settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1.5 8.5h21M5 12h14M8.5 15.5h7"/></svg>
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18v-1a5 5 0 0110 0v1H3zm12.5 0v-1c0-3.87-3.13-7-7-7S1.5 13.13 1.5 17v1H0v-1C0 12.28 3.7 9 8.5 9s8.5 3.28 8.5 8v1h-1.5z" opacity="0"/><path d="M18 16v-3l-3 1.5V13h-1v3.5L17 15v3h1zm-5-8a1 1 0 100-2 1 1 0 000 2zM8 9a5 5 0 000 10h1V9H8z" opacity="0"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 010 14.14M15.54 8.46a5 5 0 010 7.07"/></svg>
+      </button>
+
+      <!-- Notification bell -->
+      <button class="tray-icon-btn" id="notif-btn" title="Notification Center" aria-label="Notifications">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>
+      </button>
+
+      <!-- Clock / Date -->
+      <button class="tray-clock-btn" id="tray-clock-btn" onclick="openCalendarApp()" aria-label="Clock and calendar">
+        <span class="tray-time" id="tray-time">--:--</span>
+        <span class="tray-date" id="tray-date">--/--/----</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- START MENU -->
+  <div id="start-menu" role="dialog" aria-label="Start menu">
+    <div class="start-search-row">
+      <svg class="start-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="start-search-input" placeholder="Type here to search apps..." autocomplete="off"
+        onkeydown="if(event.key==='Enter'){openExplorer(0,'');document.getElementById('start-menu').classList.remove('open');}" />
+    </div>
+
+    <div class="start-section-label">Pinned</div>
+
+    <div class="start-grid" id="start-app-grid">
+      <div class="start-app-item" id="sm-explorer" onclick="openExplorer('this_pc');document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="folder"></div><span>Explorer</span>
+      </div>
+      <div class="start-app-item" id="sm-music" onclick="openMusicPlayer();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="music"></div><span>Music</span>
+      </div>
+      <div class="start-app-item" id="sm-media" onclick="openVideoPlayer();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="video"></div><span>Media</span>
+      </div>
+      <div class="start-app-item" id="sm-notepad" onclick="openNotepad();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="notepad"></div><span>Notepad</span>
+      </div>
+      <div class="start-app-item" id="sm-calc" onclick="openCalculator();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="calculator"></div><span>Calculator</span>
+      </div>
+      <div class="start-app-item" id="sm-clock" onclick="openClockApp();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="clock"></div><span>Clock</span>
+      </div>
+      <div class="start-app-item" id="sm-calendar" onclick="openCalendarApp();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="calendar"></div><span>Calendar</span>
+      </div>
+      <div class="start-app-item" id="sm-storage" onclick="openStorageOverview();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="storage"></div><span>Storage</span>
+      </div>
+      <div class="start-app-item" id="sm-transfers" onclick="openTransferManager();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="transfer"></div><span>Transfers</span>
+      </div>
+      <div class="start-app-item" id="sm-personalize" onclick="openPersonalization();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="pictures"></div><span>Personalize</span>
+      </div>
+      <div class="start-app-item" id="sm-settings" onclick="openAdminSettings();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="settings"></div><span>Settings</span>
+      </div>
+      <div class="start-app-item" id="sm-recycle" onclick="openRecycleBin();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="recycleBin"></div><span>Recycle Bin</span>
+      </div>
+      <div class="start-app-item" id="sm-cursor" onclick="openCursorSettings();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="mouse"></div><span>Cursor</span>
+      </div>
+      <div class="start-app-item" id="sm-about" onclick="openAboutDialog();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="help"></div><span>About</span>
+      </div>
+    </div>
+
+    <div class="start-footer">
+      <div class="start-user-chip" id="start-user-chip" onclick="openAdminSettings();document.getElementById('start-menu').classList.remove('open');">
+        <div class="user-avatar" id="start-user-avatar">U</div>
+        <span class="start-username" id="start-username">User</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="start-logout-btn" id="lock-btn" title="Lock PC" style="color:var(--text-main);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          Lock
+        </button>
+        <button class="start-logout-btn" id="logout-btn" title="Sign out">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Sign out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK SETTINGS FLYOUT -->
+  <div id="quick-settings" role="dialog" aria-label="Quick settings">
+    <div class="qs-title">Quick Settings</div>
+    <div class="qs-grid">
+      <div class="qs-tile active" id="qs-wifi" onclick="toggleQsTile('qs-wifi')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/><path d="M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
+        <div class="qs-tile-label">Wi-Fi</div>
+      </div>
+      <div class="qs-tile" id="qs-dark" onclick="toggleThemeFromQS()">
+        <span data-icon="moon" style="width:18px;height:18px;"></span>
+        <div class="qs-tile-label">Dark Mode</div>
+      </div>
+      <div class="qs-tile" id="qs-focus" onclick="toggleQsTile('qs-focus')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+        <div class="qs-tile-label">Focus</div>
+      </div>
+      <div class="qs-tile active" id="qs-bt" onclick="toggleQsTile('qs-bt')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg>
+        <div class="qs-tile-label">Bluetooth</div>
+      </div>
+      <div class="qs-tile" id="qs-aeroplane" onclick="toggleQsTile('qs-aeroplane')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 002 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
+        <div class="qs-tile-label">Airplane</div>
+      </div>
+      <div class="qs-tile active" id="qs-location" onclick="toggleQsTile('qs-location')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <div class="qs-tile-label">Location</div>
+      </div>
+      <div class="qs-tile" id="qs-cursor" onclick="toggleVirtualCursor()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1-3 7-4-17z"/></svg>
+        <div class="qs-tile-label">Pointer</div>
+      </div>
+    </div>
+    <div class="qs-slider-row">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      <input type="range" class="qs-slider" id="qs-brightness" min="0" max="100" value="80" title="Screen brightness" />
+    </div>
+    <div class="qs-slider-row">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 010 7.07"/></svg>
+      <input type="range" class="qs-slider" id="qs-volume" min="0" max="100" value="60" title="Volume" />
+    </div>
+    <div class="qs-divider"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <span style="font-size:12px;color:var(--text-muted);">Virtual Desktop</span>
+      <span style="font-size:12px;color:var(--accent);" id="qs-status">Connected</span>
+    </div>
+  </div>
+
+  <!-- NOTIFICATION CENTER -->
+  <div id="notification-center" role="dialog" aria-label="Notification center">
+    <div class="notif-header">
+      <div class="notif-title">Notifications</div>
+      <button class="notif-clear-btn" onclick="clearAllNotifications()">Clear all</button>
+    </div>
+    <div class="notif-list" id="notif-list">
+      <div class="notif-empty" id="notif-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>
+        <span>No new notifications</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- WINDOWS 11 LOCK SCREEN & AUTHENTICATION -->
+  <div id="lock-screen" class="win11-lock-screen">
+    <!-- Acrylic blur backdrop for sign-in state -->
+    <div class="lock-acrylic-backdrop"></div>
+
+    <!-- Top Left: Back button to return to clock when on sign-in screen -->
+    <button class="lock-back-btn" id="lock-back-btn" title="Back to lock screen" aria-label="Back to lock screen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+
+    <!-- Phase 1: Lock Screen Clock & Date view -->
+    <div class="lock-stage-clock" id="lock-stage-clock" title="Click or tap to sign in">
+      <div class="lock-time-block">
+        <div class="lock-clock" id="lock-clock">--:--</div>
+        <div class="lock-date" id="lock-date">Loading...</div>
+      </div>
+      
+      <!-- Swipe up / click hint -->
+      <div class="lock-swipe-hint" id="lock-swipe-hint">
+        <div class="lock-chevron-bounce">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+        </div>
+        <span>Click, tap, or swipe up to sign in</span>
+      </div>
+
+      <!-- Bottom Right Lock Tray (Network, Battery, Sound) -->
+      <div class="lock-status-tray">
+        <span class="lock-tray-icon" title="Internet Connected">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/><path d="M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
+        </span>
+        <span class="lock-tray-icon" title="Battery 100%">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="10" rx="2"/><line x1="20" y1="11" x2="20" y2="13"/><rect x="4" y="9" width="12" height="6" rx="1" fill="currentColor"/></svg>
+        </span>
+        <span class="lock-tray-icon" title="Sound: 100%">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 010 14.14M15.54 8.46a5 5 0 010 7.07"/></svg>
+        </span>
+      </div>
+    </div>
+
+    <!-- Phase 2: Sign-in view -->
+    <div class="lock-stage-signin" id="lock-stage-signin">
+      <!-- Normal Login Card -->
+      <div class="win11-signin-card" id="login-card">
+        <div class="signin-avatar-container">
+          <div class="signin-avatar" id="signin-user-avatar">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+          </div>
+        </div>
+        <h2 class="signin-user-name" id="signin-user-name">{{ app_name }}</h2>
+        <div class="signin-user-type" id="signin-user-type">Local Account</div>
+
+        <form id="login-form" class="win11-signin-form" autocomplete="on">
+          <div class="signin-input-row" id="username-row" style="display:none;margin-bottom:12px;width:100%;max-width:300px;">
+            <input type="text" name="username" id="login-username" class="win11-signin-input" placeholder="Username" autocomplete="username" />
+          </div>
+
+          <div class="win11-pwd-wrapper">
+            <input type="password" name="password" id="login-password" class="win11-signin-input" placeholder="PIN / Password" required autocomplete="current-password" />
+            <button type="button" class="pwd-eye-btn" id="login-pwd-eye" title="Reveal password" aria-label="Reveal password">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            <button type="submit" class="pwd-submit-btn" id="login-submit-btn" title="Sign in" aria-label="Sign in">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+
+          <!-- Spinner and Welcome animation state -->
+          <div class="signin-spinner-state" id="signin-spinner-state" style="display:none;">
+            <div class="win11-ring-spinner">
+              <div></div><div></div><div></div><div></div>
+            </div>
+            <span class="signin-welcome-text">Welcome</span>
+          </div>
+
+          <div id="login-error" class="signin-error-msg"></div>
+
+          <div class="signin-options-bar">
+            <button type="button" class="signin-alt-user-btn" id="btn-switch-account">Other user</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- First-Run Setup Card -->
+      <div class="win11-signin-card" id="setup-card" style="display:none;">
+        <div class="signin-avatar-container">
+          <div class="signin-avatar setup-avatar" data-icon="settings"></div>
+        </div>
+        <h2 class="signin-user-name">Welcome to Windows 11</h2>
+        <div class="signin-user-type">Set up your Administrator account</div>
+        <form id="setup-form" class="win11-signin-form" style="width:100%;max-width:320px;">
+          <div class="form-group">
+            <input type="text" name="username" class="win11-signin-input" placeholder="Admin Username (e.g. admin)" required autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <input type="text" name="display_name" class="win11-signin-input" placeholder="Display Name (e.g. Administrator)" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <input type="password" name="password" class="win11-signin-input" placeholder="Password (min 4 characters)" required autocomplete="new-password" />
+          </div>
+          <div id="setup-error" class="signin-error-msg"></div>
+          <button type="submit" class="btn-primary" id="setup-submit-btn" style="margin-top:12px;width:100%;">Create Account & Sign In</button>
+        </form>
+      </div>
+
+      <!-- Bottom Right Controls on Sign-In Screen (Network, Accessibility, Power) -->
+      <div class="signin-bottom-controls">
+        <button class="signin-tool-btn" id="signin-network-btn" title="Network: Connected" aria-label="Network">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/><path d="M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
+        </button>
+        <button class="signin-tool-btn" id="signin-access-btn" title="Accessibility" aria-label="Accessibility">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="4" r="2"/><path d="M19 13v-2c-1.54.02-3.09-.75-4.07-1.83l-1.29-1.43c-.41-.44-.99-.7-1.64-.7h-.01c-.64 0-1.22.26-1.63.7L9.07 9.17C8.09 10.25 6.54 11.02 5 11v2c1.95-.02 3.84-.96 5-2.27V15l-3.32 4.15 1.56 1.25L11 17.07V22h2v-4.93l2.76 3.33 1.56-1.25L14 15v-4.27c1.16 1.31 3.05 2.25 5 2.27z"/></svg>
+        </button>
+        <button class="signin-tool-btn" id="signin-power-btn" title="Power" aria-label="Power">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" role="region" aria-live="polite" aria-label="Notifications"></div>
+
+  <!-- Context Menu -->
+  <div id="win-context-menu" class="win-context-menu" role="menu"></div>
+
+  <!-- Scripts -->
+  <script src="/static/js/icons.js?v=4"></script>
+  <script src="/static/js/desktop_apps.js?v=4"></script>
+  <script src="/static/js/app.js?v=4"></script>
+  <script src="/static/js/explorer.js?v=4"></script>
+  <script src="/static/js/viewers.js?v=4"></script>
+  <script src="/static/js/admin.js?v=4"></script>
+  <script src="/static/js/cursor.js?v=4"></script>
+  <script src="/static/js/touch.js?v=4"></script>
+  <script>
+    // Icon initialization
+    if (typeof renderIcons === "function") renderIcons(document);
+    // Desktop icon single-click selection
+    function selectDesktopIcon(el) {
+      document.querySelectorAll('.desktop-icon.selected').forEach(i => i.classList.remove('selected'));
+      el.classList.add('selected');
+    }
+    // Quick settings toggle tile
+    function toggleQsTile(id) {
+      document.getElementById(id)?.classList.toggle('active');
+    }
+    // Theme toggle from QS
+    function toggleThemeFromQS() {
+      const newTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      if (typeof setTheme === 'function') setTheme(newTheme);
+      const qs = document.getElementById('qs-dark');
+      if (qs) qs.classList.toggle('active', newTheme === 'dark');
+    }
+    // Clear notifications
+    function clearAllNotifications() {
+      const list = document.getElementById('notif-list');
+      if (list) {
+        list.innerHTML = '';
+        const empty = document.createElement('div');
+        empty.className = 'notif-empty';
+        empty.id = 'notif-empty';
+        empty.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg><span>No new notifications</span>';
+        list.appendChild(empty);
+      }
+    }
+  </script>
+</body>
+</html>
