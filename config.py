@@ -75,6 +75,108 @@ import time
 _LAST_ROOTS_CHECK = 0.0
 
 
+def get_windows_user_folders() -> list[tuple[str, Path]]:
+    """Retrieve actual Windows user shell folders (supports OneDrive and custom locations)."""
+    user_home = Path.home()
+    folders = []
+
+    if os.name == "nt":
+        folder_keys = [
+            ("Desktop", "Desktop", user_home / "Desktop"),
+            ("Documents", "Personal", user_home / "Documents"),
+            ("Downloads", "{374DE290-123F-4565-9164-39C4925E467B}", user_home / "Downloads"),
+            ("Music", "My Music", user_home / "Music"),
+            ("Pictures", "My Pictures", user_home / "Pictures"),
+            ("Videos", "My Video", user_home / "Videos"),
+        ]
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+                for label, reg_name, fallback in folder_keys:
+                    target_path = None
+                    try:
+                        val, _ = winreg.QueryValueEx(key, reg_name)
+                        if val:
+                            expanded = os.path.expandvars(val)
+                            p = Path(expanded)
+                            if p.is_dir():
+                                target_path = p
+                    except Exception:
+                        pass
+
+                    if not target_path and fallback.is_dir():
+                        target_path = fallback
+
+                    if target_path and target_path not in [f[1] for f in folders]:
+                        folders.append((label, target_path))
+        except Exception:
+            pass
+
+    if not folders:
+        candidates = [
+            ("Desktop", user_home / "Desktop"),
+            ("Documents", user_home / "Documents"),
+            ("Downloads", user_home / "Downloads"),
+            ("Music", user_home / "Music"),
+            ("Pictures", user_home / "Pictures"),
+            ("Videos", user_home / "Videos"),
+        ]
+        for label, p in candidates:
+            try:
+                resolved = p.resolve(strict=True)
+                if resolved.is_dir() and resolved not in [f[1] for f in folders]:
+                    folders.append((label, resolved))
+            except (OSError, RuntimeError):
+                continue
+
+    return folders
+
+
+def get_windows_wallpaper_path() -> Path | None:
+    """Retrieve the path to the currently active Windows desktop wallpaper."""
+    if os.name != "nt":
+        return None
+
+    # Method 1: Win32 API SystemParametersInfoW
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(512)
+        if ctypes.windll.user32.SystemParametersInfoW(0x0073, 512, buf, 0) and buf.value:
+            p = Path(buf.value)
+            if p.is_file():
+                return p
+    except Exception:
+        pass
+
+    # Method 2: Transcoded wallpaper in %APPDATA%
+    try:
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            transcoded = Path(appdata) / "Microsoft" / "Windows" / "Themes" / "TranscodedWallpaper"
+            if transcoded.is_file():
+                return transcoded
+
+            cached_dir = Path(appdata) / "Microsoft" / "Windows" / "Themes" / "CachedFiles"
+            if cached_dir.is_dir():
+                for f in cached_dir.iterdir():
+                    if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png"):
+                        return f
+    except Exception:
+        pass
+
+    # Method 3: Windows Registry
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as key:
+            val, _ = winreg.QueryValueEx(key, "Wallpaper")
+            if val and Path(val).is_file():
+                return Path(val)
+    except Exception:
+        pass
+
+    return None
+
+
 def get_default_safe_roots():
     """Returns safe, user-friendly default roots.
     
@@ -84,17 +186,7 @@ def get_default_safe_roots():
     Music, Pictures, Videos, plus any secondary non-system drives (D:, E:, etc.).
     """
     roots = []
-    user_home = Path.home()
-
-    # User library folders
-    common_user_folders = [
-        ("Desktop", user_home / "Desktop"),
-        ("Documents", user_home / "Documents"),
-        ("Downloads", user_home / "Downloads"),
-        ("Music", user_home / "Music"),
-        ("Pictures", user_home / "Pictures"),
-        ("Videos", user_home / "Videos"),
-    ]
+    common_user_folders = get_windows_user_folders()
 
     for label, folder in common_user_folders:
         try:

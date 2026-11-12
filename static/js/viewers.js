@@ -30,6 +30,15 @@ const MEDIA_ICONS = {
 
 // ─── 1. WINDOWS MUSIC PLAYER (AUDIO) ─────────────────────────
 function openMusicPlayer(rootId = 0, relPath = "", filename = "Windows Media Player") {
+  if (typeof rootId === "string") {
+    const num = parseInt(rootId, 10);
+    if (!isNaN(num) && String(num) === String(rootId).trim()) {
+      rootId = num;
+    } else {
+      const match = AppState.activeRoots?.find(r => r.name.toLowerCase().includes(rootId.toLowerCase()));
+      rootId = match ? match.id : 0;
+    }
+  }
   const streamUrl = relPath ? `/stream?root=${rootId}&path=${encodeURIComponent(relPath)}` : "";
   const downloadUrl = relPath ? `/download?root=${rootId}&path=${encodeURIComponent(relPath)}` : "#";
   const displayName = filename || "Windows Media Player";
@@ -276,6 +285,15 @@ function openMusicPlayer(rootId = 0, relPath = "", filename = "Windows Media Pla
 
 // ─── 2. WINDOWS VIDEO PLAYER (FILMS & TV / DEFAULT VIDEO) ────
 function openVideoPlayer(rootId = 0, relPath = "", filename = "Video Player") {
+  if (typeof rootId === "string") {
+    const num = parseInt(rootId, 10);
+    if (!isNaN(num) && String(num) === String(rootId).trim()) {
+      rootId = num;
+    } else {
+      const match = AppState.activeRoots?.find(r => r.name.toLowerCase().includes(rootId.toLowerCase()));
+      rootId = match ? match.id : 0;
+    }
+  }
   const streamUrl = relPath ? `/stream?root=${rootId}&path=${encodeURIComponent(relPath)}` : "";
   const downloadUrl = relPath ? `/download?root=${rootId}&path=${encodeURIComponent(relPath)}` : "#";
   const displayName = filename || "Video Player";

@@ -16,7 +16,8 @@ import sys
 
 from config import (
     APP_NAME, BASE_DIR, DATA_DIR, HOST, PORT, DEBUG,
-    SECRET_KEY, SESSION_LIFETIME, ROOTS, get_root_by_id, get_roots
+    SECRET_KEY, SESSION_LIFETIME, ROOTS, get_root_by_id, get_roots,
+    get_windows_wallpaper_path
 )
 from security import (
     audit_log, check_rate_limit, get_client_ip, get_or_create_csrf_token,
@@ -649,6 +650,22 @@ def stream_file():
         abort(403)
     except Exception:
         abort(404)
+
+
+@app.route("/api/system/wallpaper")
+def api_system_wallpaper():
+    """Serve the host Windows PC's actual active desktop wallpaper."""
+    wp_path = get_windows_wallpaper_path()
+    if wp_path and wp_path.is_file():
+        mime = mimetypes.guess_type(wp_path.name)[0]
+        if not mime or not mime.startswith("image/"):
+            mime = "image/jpeg"
+        response = send_file(wp_path, mimetype=mime, as_attachment=False)
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+    bloom_path = BASE_DIR / "static" / "assets" / "windows-theme" / "wallpaper" / "bloom.jpg"
+    return send_file(bloom_path, mimetype="image/jpeg", as_attachment=False)
 
 
 @app.route("/thumbnail")

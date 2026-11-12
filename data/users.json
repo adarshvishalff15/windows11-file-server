@@ -1,7 +1,7 @@
 {
   "admin": {
     "username": "admin",
-    "password_hash": "scrypt:32768:8:1$VBzGLCh5zW2ZBnXc$99607bc91fd0f092da0d1823fcdfc165e691f9c18543da90e7d22667f6e324b40c702a4ef53d72f8d099733c05ad41849e1b65206f4a9d515fdbc1ecbab71e19",
+    "password_hash": "scrypt:32768:8:1$VQIb5NaNeDK79WM9$d6103942bd500333abf61a8a936ea43f65b925ba36f22a0bb53f4d3c513f482886e64b586ff6f5a7ed6b77c5759f26d681e54bf1f60cbf5b2496c5b7bfdb19c3",
     "display_name": "Administrator",
     "role": "admin",
     "permissions": {

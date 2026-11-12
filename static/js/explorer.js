@@ -203,7 +203,18 @@ function setExplorerViewMode(mode) {
   renderExplorerItems();
 }
 
+function resolveRootId(target) {
+  if (typeof target === "number") return target;
+  if (!target || ["home", "this_pc", "gallery"].includes(target)) return target;
+  const num = parseInt(target, 10);
+  if (!isNaN(num) && String(num) === String(target).trim()) return num;
+  const targetLower = String(target).toLowerCase();
+  const found = AppState.activeRoots?.find(r => r.name.toLowerCase().includes(targetLower));
+  return found !== undefined ? found.id : 0;
+}
+
 function openExplorer(initialRootId = "this_pc", initialPath = "") {
+  initialRootId = resolveRootId(initialRootId);
   ExplorerState.currentRootId = initialRootId;
   ExplorerState.currentPath = initialPath;
 
@@ -1072,6 +1083,7 @@ function renderExplorerItems() {
 }
 
 function switchRoot(rootId, path = "") {
+  rootId = resolveRootId(rootId);
   ExplorerState.currentRootId = rootId;
   ExplorerState.currentPath = path;
   ExplorerState.page = 1;

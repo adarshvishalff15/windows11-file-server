@@ -14,7 +14,7 @@ const AppState = {
   activeWindowId: null,
   highestZIndex: 100,
   isMobile: window.innerWidth <= 768,
-  wallpaper: localStorage.getItem("win11_wallpaper") || "bloom",
+  wallpaper: localStorage.getItem("win11_wallpaper") || "host_pc",
 };
 
 // ─── Window Manager ────────────────────────────────────────
@@ -479,7 +479,8 @@ function setTheme(theme) {
 function setWallpaper(name) {
   AppState.wallpaper = name;
   localStorage.setItem("win11_wallpaper", name);
-  const url = `/static/assets/windows-theme/wallpaper/${name}.jpg`;
+  const isHostWp = (name === "host_pc" || name === "system" || name === "current" || name === "wallpaper");
+  const url = isHostWp ? `/api/system/wallpaper?t=${Date.now()}` : `/static/assets/windows-theme/wallpaper/${name}.jpg`;
   const desktop = document.getElementById("desktop-screen");
   const lock    = document.getElementById("lock-screen");
   if (desktop) desktop.style.backgroundImage = `url('${url}')`;

@@ -551,6 +551,11 @@ function openAboutDialog() {
 
 const AVAILABLE_WALLPAPERS = [
   {
+    name: "Windows Desktop",
+    file: "host_pc",
+    desc: "Active wallpaper from your host Windows PC"
+  },
+  {
     name: "Windows 11 Bloom",
     file: "bloom",
     desc: "The classic Windows 11 Bloom wallpaper"
@@ -558,7 +563,7 @@ const AVAILABLE_WALLPAPERS = [
   {
     name: "Windows 11 Dark",
     file: "wallpaper",
-    desc: "Alternative Windows 11 wallpaper"
+    desc: "Alternative Windows 11 dark wallpaper"
   },
 ];
 
@@ -627,14 +632,14 @@ if (document.readyState === "loading") {
 }
 
 function openPersonalization() {
-  const currentWp = (typeof AppState !== 'undefined' ? AppState.wallpaper : null) || localStorage.getItem("win11_wallpaper") || "bloom";
+  const currentWp = (typeof AppState !== 'undefined' ? AppState.wallpaper : null) || localStorage.getItem("win11_wallpaper") || "host_pc";
   const p = UserPrefs.get();
 
   const wpCards = AVAILABLE_WALLPAPERS.map(w => `
     <div onclick="if(typeof setWallpaper==='function'){setWallpaper('${w.file}');}"
       style="cursor:pointer;border-radius:var(--radius-lg);border:2px solid ${currentWp===w.file?'var(--accent)':'var(--acrylic-border)'};overflow:hidden;transition:all 0.15s ease;"
       class="wallpaper-thumb" title="${w.desc}">
-      <div style="height:100px;background-image:url('/static/assets/windows-theme/wallpaper/${w.file}.jpg');background-size:cover;background-position:center;"></div>
+      <div style="height:100px;background-image:url('${w.file === "host_pc" ? "/api/system/wallpaper" : `/static/assets/windows-theme/wallpaper/${w.file}.jpg`}');background-size:cover;background-position:center;"></div>
       <div style="padding:8px 10px;font-size:12px;font-weight:500;display:flex;align-items:center;gap:6px;">
         ${currentWp===w.file?'<svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" style="width:14px;height:14px;"><polyline points="20 6 9 17 4 12"/></svg>':''}
         ${w.name}
