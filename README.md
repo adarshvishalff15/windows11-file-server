@@ -79,17 +79,22 @@ start.bat
 
 # Option 3: Run directly with Python
 python run.py
+
+# Option 4: Print only the QR code in CMD (useful if already running)
+python run.py --qr
+
+# Option 5: Show QR codes for all active network adapters (Wi-Fi + Hotspot)
+python run.py --qr-all
 ```
 
-The console will display:
+The console will display the server details along with a **scannable QR Code** directly in CMD so you can point your phone camera to open the workspace instantly:
 ```
 ======================================================================
   Server Name : Windows 11 Remote Server
   Localhost   : http://localhost:6789
   LAN IP(s)   : http://192.168.x.x:6789
   Port        : 6789
-  Default User: admin
-  Password    : 1234
+  SCAN QR CODE FROM PHONE TO OPEN PAGE DIRECTLY: [QR Code + URL]
 ======================================================================
 ```
 
@@ -98,11 +103,10 @@ The console will display:
 ## 4. How to Connect from Your Phone or Tablet
 
 1. **Connect to Same Wi-Fi**: Ensure your phone is connected to the same Wi-Fi network or hotspot as your PC.
-2. **Open Mobile Browser**: Open Google Chrome, Samsung Internet, or Safari on your phone.
-3. **Navigate to LAN URL**: Type the IP address printed by the server (e.g. `http://192.168.1.15:6789`).
-4. **Sign In**:
+2. **Scan QR Code from CMD**: Open your phone's Camera app or Google Lens, scan the QR code displayed in the CMD/PowerShell window, and tap the link to open the page directly (or manually enter `http://192.168.x.x:6789` in Chrome/Safari).
+3. **Sign In**:
    - **PIN / Password**: `1234` (or username `admin`)
-5. **Add to Home Screen (Optional)**: For an authentic full-screen app experience, tap Chrome's menu (`⋮`) -> **Add to Home screen**.
+4. **Add to Home Screen (Optional)**: For an authentic full-screen app experience, tap Chrome's menu (`⋮`) -> **Add to Home screen**.
 
 ---
 

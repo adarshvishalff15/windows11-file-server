@@ -1,5 +1,6 @@
 # PowerShell launcher for Windows 11 Remote File Server
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 Set-Location $PSScriptRoot
 

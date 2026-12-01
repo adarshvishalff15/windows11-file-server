@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 title Windows 11 Remote File Server
 cd /d "%~dp0"
 
