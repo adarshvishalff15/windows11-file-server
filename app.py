@@ -9,15 +9,17 @@ from flask import (
     Flask, jsonify, render_template, request, Response,
     send_file, session, redirect, url_for, abort, make_response
 )
+from markupsafe import escape as html_escape
 from pathlib import Path
+import json
 import mimetypes
 import os
 import sys
 
 from config import (
-    APP_NAME, BASE_DIR, DATA_DIR, HOST, PORT, DEBUG,
+    APP_NAME, APP_VERSION, BASE_DIR, DATA_DIR, HOST, HOST_OS, PORT, DEBUG,
     SECRET_KEY, SESSION_LIFETIME, ROOTS, get_root_by_id, get_roots,
-    get_windows_wallpaper_path
+    get_system_wallpaper_path
 )
 from security import (
     audit_log, check_rate_limit, get_client_ip, get_or_create_csrf_token,
@@ -37,7 +39,12 @@ from file_manager import (
 from preview_manager import (
     get_file_checksum, get_image_metadata, get_image_thumbnail_data,
     get_stream_response, inspect_zip_archive, parse_docx,
-    parse_pptx, parse_spreadsheet, read_text_preview
+    parse_pptx, parse_spreadsheet, read_text_preview, save_text_file
+)
+from features_manager import (
+    create_share_link, generate_qr_png_bytes, get_clipboard_state,
+    get_share_link, list_active_shares, list_gallery_media,
+    push_clipboard_text, revoke_share_link, save_scanned_document
 )
 
 # Initialize Flask app
@@ -72,7 +79,7 @@ def add_security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
     return response
 
 
@@ -129,6 +136,8 @@ def auth_status():
             "setup_needed": setup,
             "csrf_token": token,
             "server_name": APP_NAME,
+            "version": APP_VERSION,
+            "host_os": HOST_OS,
         })
 
     return jsonify({
@@ -141,6 +150,8 @@ def auth_status():
         "allowed_roots": user.get("allowed_roots", ["*"]),
         "csrf_token": token,
         "server_name": APP_NAME,
+        "version": APP_VERSION,
+        "host_os": HOST_OS,
     })
 
 
@@ -654,8 +665,8 @@ def stream_file():
 
 @app.route("/api/system/wallpaper")
 def api_system_wallpaper():
-    """Serve the host Windows PC's actual active desktop wallpaper."""
-    wp_path = get_windows_wallpaper_path()
+    """Serve the host PC's actual active desktop wallpaper (Windows or Linux)."""
+    wp_path = get_system_wallpaper_path()
     if wp_path and wp_path.is_file():
         mime = mimetypes.guess_type(wp_path.name)[0]
         if not mime or not mime.startswith("image/"):
@@ -819,6 +830,300 @@ def api_preview_text():
         return jsonify({"success": False, "error": "File not found."}), 404
 
     data = read_text_preview(target)
+    return jsonify(data)
+
+
+@app.route("/api/preview/text/save", methods=["POST"])
+def api_save_text():
+    """Save edited text or source code file back to the host filesystem."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    if not has_permission("upload"):
+        return jsonify({"success": False, "error": "Permission denied: file editing requires write access."}), 403
+
+    data = request.get_json(silent=True) or request.form
+    root_info, err = get_authorized_root(data.get("root"))
+    if err:
+        return err
+
+    rel_path = data.get("path", "")
+    content = data.get("content")
+    try:
+        target = safe_resolve_path(root_info["path"], rel_path)
+        if not target.is_file():
+            return jsonify({"success": False, "error": "Target file not found."}), 404
+        result = save_text_file(target, content)
+        if result.get("success"):
+            audit_log("FILE_EDITED", session["username"], "SUCCESS", f"Saved: {target.name}")
+            return jsonify(result)
+        return jsonify(result), 400
+    except PermissionError as pe:
+        return jsonify({"success": False, "error": str(pe)}), 403
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Failed saving file: {e}"}), 400
+
+
+# --- Feature 1: Phone Camera Document Scanner API ---
+
+@app.route("/api/scan/save", methods=["POST"])
+def api_scan_save():
+    """Enhance and save scanned pages from phone camera/gallery as PDF or JPG."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    if not has_permission("upload"):
+        return jsonify({"success": False, "error": "Permission denied: upload access required."}), 403
+
+    root_id = request.form.get("root", 0)
+    root_info, err = get_authorized_root(root_id)
+    if err:
+        return err
+
+    files = request.files.getlist("pages") or request.files.getlist("file")
+    pages_bytes = [f.read() for f in files if f and f.filename]
+    if not pages_bytes:
+        return jsonify({"success": False, "error": "No scanned pages uploaded."}), 400
+
+    try:
+        rotations = json.loads(request.form.get("rotations", "[]") or "[]")
+    except Exception:
+        rotations = []
+
+    dest_path = request.form.get("dest_path", "Scanned")
+    filename = request.form.get("filename", "")
+    output_format = request.form.get("format", "pdf")
+    filter_mode = request.form.get("filter", "enhance")
+
+    try:
+        result = save_scanned_document(
+            root_id=root_info["id"],
+            dest_rel_path=dest_path,
+            pages_bytes=pages_bytes,
+            filename=filename,
+            output_format=output_format,
+            filter_mode=filter_mode,
+            rotations=rotations,
+        )
+        audit_log("DOCUMENT_SCAN_SAVED", session["username"], "SUCCESS", f"Saved {result['saved_paths']}")
+        return jsonify(result)
+    except PermissionError as pe:
+        return jsonify({"success": False, "error": str(pe)}), 403
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Scan save failed: {e}"}), 400
+
+
+# --- Feature 2: Two-Way Clipboard Sync API ---
+
+@app.route("/api/clipboard", methods=["GET", "POST"])
+def api_clipboard():
+    """Read or update synchronized host PC <-> phone clipboard text."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    if request.method == "GET":
+        if not has_permission("read"):
+            return jsonify({"success": False, "error": "Permission denied."}), 403
+        return jsonify(get_clipboard_state())
+
+    if not has_permission("upload"):
+        return jsonify({"success": False, "error": "Permission denied: clipboard write disabled for read-only accounts."}), 403
+
+    data = request.get_json(silent=True) or request.form
+    text = data.get("text", "")
+    source = data.get("source", "phone")
+    result = push_clipboard_text(text, author=session.get("username", "user"), source=source)
+    if result.get("success"):
+        audit_log("CLIPBOARD_SYNC", session["username"], "SUCCESS", f"Synced {len(text)} chars from {source}")
+        return jsonify(result)
+    return jsonify(result), 400
+
+
+# --- Feature 3: Temporary QR Share Links ---
+
+@app.route("/api/share/create", methods=["POST"])
+def api_share_create():
+    """Create a temporary share token for a file or folder."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    if not has_permission("download"):
+        return jsonify({"success": False, "error": "Permission denied: sharing requires download permission."}), 403
+
+    data = request.get_json(silent=True) or request.form
+    root_info, err = get_authorized_root(data.get("root"))
+    if err:
+        return err
+
+    rel_path = data.get("path", "")
+    ttl_minutes = data.get("ttl_minutes", 60)
+    max_downloads = data.get("max_downloads", 0)
+
+    try:
+        rec = create_share_link(
+            root_id=root_info["id"],
+            rel_path=rel_path,
+            created_by=session["username"],
+            ttl_minutes=ttl_minutes,
+            max_downloads=max_downloads,
+        )
+        share_url = f"{request.host_url.rstrip('/')}/s/{rec['token']}"
+        audit_log("SHARE_CREATED", session["username"], "SUCCESS", f"Shared {rec['filename']} (ttl={rec['ttl_minutes']}m)")
+        return jsonify({"success": True, "share": rec, "share_url": share_url})
+    except PermissionError as pe:
+        return jsonify({"success": False, "error": str(pe)}), 403
+    except FileNotFoundError:
+        return jsonify({"success": False, "error": "Target item not found."}), 404
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 400
+
+
+@app.route("/api/share/list")
+def api_share_list():
+    """List active non-expired share links."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    user = get_current_user()
+    shares = list_active_shares(username=user["username"], include_all=(user.get("role") == "admin"))
+    return jsonify({"success": True, "shares": shares})
+
+
+@app.route("/api/share/revoke", methods=["POST"])
+def api_share_revoke():
+    """Revoke a temporary share link by token."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    user = get_current_user()
+    data = request.get_json(silent=True) or request.form
+    token = (data.get("token") or "").strip()
+    if revoke_share_link(token, user["username"], is_admin=(user.get("role") == "admin")):
+        audit_log("SHARE_REVOKED", user["username"], "SUCCESS", f"Revoked token {token[:8]}...")
+        return jsonify({"success": True})
+    return jsonify({"success": False, "error": "Share link not found or not authorized."}), 404
+
+
+@app.route("/api/share/qr")
+def api_share_qr():
+    """Render a crisp PNG QR code image for a valid share token."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    token = (request.args.get("token") or "").strip()
+    rec = get_share_link(token, consume=False)
+    if not rec:
+        abort(404)
+
+    share_url = f"{request.host_url.rstrip('/')}/s/{token}"
+    png_bytes = generate_qr_png_bytes(share_url)
+    resp = make_response(png_bytes)
+    resp.headers["Content-Type"] = "image/png"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/s/<token>")
+def public_share_access(token):
+    """Serve temporary token-authorized share landing page or direct file/ZIP download."""
+    rec = get_share_link(token, consume=False)
+    if not rec:
+        return (
+            "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>Link Expired</title></head><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
+            "background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;padding:24px;'>"
+            "<div style='max-width:420px;text-align:center;background:rgba(30,41,59,0.85);padding:32px;border-radius:16px;border:1px solid rgba(255,255,255,0.12);'>"
+            "<h2 style='margin:0 0 8px;'>Share Link Unavailable</h2>"
+            "<p style='color:#94a3b8;font-size:14px;margin:0;'>This temporary link has expired, been revoked, or reached its download limit.</p>"
+            "</div></body></html>",
+            410,
+        )
+
+    root_info = get_root_by_id(rec["root_id"])
+    if not root_info:
+        abort(404)
+
+    try:
+        target = safe_resolve_path(root_info["path"], rec["rel_path"])
+        if not target.exists():
+            abort(404)
+    except Exception:
+        abort(403)
+
+    if request.args.get("dl") == "1":
+        consumed = get_share_link(token, consume=True)
+        if not consumed:
+            abort(410)
+
+        if target.is_file():
+            audit_log("SHARE_DOWNLOAD", rec.get("created_by", "share"), "SUCCESS", f"Shared file: {target.name}")
+            mime_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            return send_file(target, as_attachment=True, download_name=target.name, mimetype=mime_type, conditional=True, etag=True)
+
+        zip_path = create_batch_zip(root_info["id"], [rec["rel_path"]])
+        audit_log("SHARE_DOWNLOAD", rec.get("created_by", "share"), "SUCCESS", f"Shared folder: {target.name}.zip")
+        resp = send_file(zip_path, as_attachment=True, download_name=f"{target.name}.zip", mimetype="application/zip")
+        resp.call_on_close(lambda: zip_path.unlink(missing_ok=True))
+        return resp
+
+    safe_name = html_escape(rec["filename"])
+    safe_size = html_escape(rec["size_human"])
+    safe_exp = html_escape(rec["expires_at"][:19].replace("T", " ") + " UTC")
+    safe_token = html_escape(token)
+    dl_limit = f"{rec['downloads_count']} / {rec['max_downloads']} used" if rec.get("max_downloads", 0) > 0 else "Unlimited until expiry"
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Download {safe_name}</title>
+</head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0b1120,#172554);color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;padding:20px;">
+  <div style="width:100%;max-width:420px;background:rgba(15,23,42,0.88);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.14);border-radius:18px;padding:28px;box-shadow:0 20px 50px rgba(0,0,0,0.45);text-align:center;">
+    <div style="font-size:12px;font-weight:600;letter-spacing:.08em;color:#60cdff;text-transform:uppercase;margin-bottom:10px;">Shared File Transfer</div>
+    <h1 style="font-size:20px;margin:0 0 8px;word-break:break-word;">{safe_name}</h1>
+    <div style="font-size:13px;color:#94a3b8;margin-bottom:20px;">Size: {safe_size}</div>
+    <a href="/s/{safe_token}?dl=1" style="display:inline-block;width:100%;box-sizing:border-box;padding:12px 18px;background:#0078d4;color:#fff;text-decoration:none;border-radius:10px;font-weight:600;font-size:15px;">Download Now</a>
+    <div style="margin-top:18px;font-size:12px;color:#94a3b8;line-height:1.6;">
+      <div>Downloads: {html_escape(dl_limit)}</div>
+      <div>Expires: {safe_exp}</div>
+    </div>
+  </div>
+</body>
+</html>"""
+    return make_response(html, 200)
+
+
+# --- Feature 4: Live Gallery Media API ---
+
+@app.route("/api/gallery")
+def api_gallery():
+    """Return paginated live photos and videos from authorized user libraries."""
+    auth_err = require_auth()
+    if auth_err:
+        return auth_err
+
+    if not has_permission("read"):
+        return jsonify({"success": False, "error": "Permission denied."}), 403
+
+    accessible = [r for r in get_roots(force_refresh=True) if can_access_root(r["id"])]
+    media_type = request.args.get("type", "all")
+    search_q = request.args.get("search", "")
+    try:
+        page = int(request.args.get("page", 1))
+        per_page = int(request.args.get("per_page", 60))
+    except (ValueError, TypeError):
+        page, per_page = 1, 60
+
+    data = list_gallery_media(accessible, media_type=media_type, page=page, per_page=per_page, search_query=search_q)
     return jsonify(data)
 
 

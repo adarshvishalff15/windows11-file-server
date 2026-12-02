@@ -550,6 +550,11 @@ async function checkAuthStatus() {
     const res  = await fetch("/api/auth/status");
     const data = await res.json();
     AppState.csrfToken = data.csrf_token || "";
+    AppState.serverInfo = {
+      version: data.version || "2.0.0",
+      host_os: data.host_os || "Windows / Linux",
+      server_name: data.server_name || "Windows 11 Remote Server",
+    };
 
     const lock  = document.getElementById("lock-screen");
     const login = document.getElementById("login-card");

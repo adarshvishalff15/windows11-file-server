@@ -745,26 +745,154 @@ function renderHomeView() {
 }
 
 // ─── Render Windows 11 Gallery View ────────────────────────────────────────
-function renderGalleryView() {
+const GalleryState = {
+  type: "all",
+  page: 1,
+  totalPages: 1,
+  items: [],
+  totalImages: 0,
+  totalVideos: 0,
+};
+
+function setGalleryFilter(mediaType) {
+  GalleryState.type = mediaType;
+  GalleryState.page = 1;
+  GalleryState.items = [];
+  renderGalleryView(false);
+}
+
+function openGalleryMediaItem(index) {
+  const item = GalleryState.items[index];
+  if (!item) return;
+  if (item.category === "video") {
+    openVideoPlayer(item.root_id, item.rel_path, item.name);
+    return;
+  }
+  const photosOnly = GalleryState.items.filter((i) => i.category === "image");
+  const photoIdx = photosOnly.findIndex((p) => p.root_id === item.root_id && p.rel_path === item.rel_path);
+  if (typeof openGalleryLightbox === "function") {
+    openGalleryLightbox(photosOnly, Math.max(0, photoIdx));
+  } else {
+    openDocumentViewer(item.root_id, item.rel_path, item.name, "image");
+  }
+}
+
+async function renderGalleryView(append = false) {
   const container = document.getElementById("file-items-container");
   if (!container) return;
   container.className = "home-view-container";
-  container.innerHTML = `
-    <div class="home-section-header">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-      <span>Gallery</span>
-    </div>
-    <div style="padding:40px;text-align:center;color:var(--text-muted);">
-      <div style="width:48px;height:48px;margin:0 auto 12px;opacity:0.7;">${ICONS.gallery}</div>
-      <div style="font-size:15px;font-weight:500;color:var(--text-main);margin-bottom:6px;">Your Photos & Memories</div>
-      <div style="font-size:12px;">Browse pictures and photos across your authorized libraries.</div>
-    </div>
-  `;
+
+  if (!append) {
+    GalleryState.page = 1;
+    GalleryState.items = [];
+    container.innerHTML = `
+      <div class="gallery-toolbar">
+        <div class="home-section-header" style="margin-bottom:0;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          <span>Gallery</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);">Loading photos & videos...</div>
+      </div>`;
+  }
+
   renderBreadcrumbs([]);
   renderSidebarRoots();
   updateSearchPlaceholder("Search Gallery");
   updateCommandBarButtons();
-  updateStatusBar(0, false);
+
+  try {
+    const params = new URLSearchParams({
+      type: GalleryState.type,
+      page: GalleryState.page,
+      per_page: 60,
+      search: ExplorerState.searchQuery || "",
+    });
+    const res = await fetch(`/api/gallery?${params.toString()}`);
+    const data = await res.json();
+    if (!data.success) {
+      container.innerHTML = `<div style="padding:40px;text-align:center;color:var(--danger);">${escapeHtml(data.error || "Failed to load Gallery.")}</div>`;
+      return;
+    }
+
+    GalleryState.totalPages = data.total_pages || 1;
+    GalleryState.totalImages = data.total_images || 0;
+    GalleryState.totalVideos = data.total_videos || 0;
+    GalleryState.items = append ? GalleryState.items.concat(data.items || []) : (data.items || []);
+
+    const groups = [];
+    const groupMap = new Map();
+    GalleryState.items.forEach((item, globalIdx) => {
+      const label = item.month_label || "Media";
+      if (!groupMap.has(label)) {
+        const g = { label, entries: [] };
+        groupMap.set(label, g);
+        groups.push(g);
+      }
+      groupMap.get(label).entries.push({ item, globalIdx });
+    });
+
+    const groupsHtml = groups.length
+      ? groups
+          .map(
+            (g) => `
+          <div class="gallery-month-title">
+            <span>${escapeHtml(g.label)}</span>
+            <span style="font-size:11px;color:var(--text-muted);font-weight:400;">(${g.entries.length})</span>
+          </div>
+          <div class="gallery-grid">
+            ${g.entries
+              .map(({ item, globalIdx }) => {
+                if (item.category === "video") {
+                  return `
+                    <div class="gallery-card" onclick="openGalleryMediaItem(${globalIdx})" title="${escapeHtml(item.name)}">
+                      <div class="gallery-video-placeholder">
+                        <div style="width:36px;height:36px;">${ICONS.video}</div>
+                        <span style="font-size:10px;color:var(--text-muted);">${escapeHtml(item.size_human)}</span>
+                      </div>
+                      <div class="gallery-video-badge">▶</div>
+                      <div class="gallery-card-overlay">${escapeHtml(item.name)}</div>
+                    </div>`;
+                }
+                const thumbUrl = `/thumbnail?root=${item.root_id}&path=${encodeURIComponent(item.rel_path)}`;
+                return `
+                  <div class="gallery-card" onclick="openGalleryMediaItem(${globalIdx})" title="${escapeHtml(item.name)}">
+                    <img src="${thumbUrl}" loading="lazy" alt="${escapeHtml(item.name)}" />
+                    <div class="gallery-card-overlay">${escapeHtml(item.name)}</div>
+                  </div>`;
+              })
+              .join("")}
+          </div>`
+          )
+          .join("")
+      : `
+        <div style="padding:48px 20px;text-align:center;color:var(--text-muted);">
+          <div style="width:48px;height:48px;margin:0 auto 12px;opacity:0.7;">${ICONS.gallery}</div>
+          <div style="font-size:15px;font-weight:500;color:var(--text-main);margin-bottom:6px;">No Photos or Videos Found</div>
+          <div style="font-size:12px;">Add images or videos to your Pictures / Videos folders to see them here.</div>
+        </div>`;
+
+    const loadMoreHtml =
+      GalleryState.page < GalleryState.totalPages
+        ? `<div style="text-align:center;margin:20px 0;"><button class="toolbar-btn btn-accent" onclick="GalleryState.page++;renderGalleryView(true);">Load More Media</button></div>`
+        : "";
+
+    container.innerHTML = `
+      <div class="gallery-toolbar">
+        <div class="gallery-filter-pills">
+          <button class="home-pill-btn ${GalleryState.type === "all" ? "active" : ""}" onclick="setGalleryFilter('all')">All (${GalleryState.totalImages + GalleryState.totalVideos})</button>
+          <button class="home-pill-btn ${GalleryState.type === "image" ? "active" : ""}" onclick="setGalleryFilter('image')">Photos (${GalleryState.totalImages})</button>
+          <button class="home-pill-btn ${GalleryState.type === "video" ? "active" : ""}" onclick="setGalleryFilter('video')">Videos (${GalleryState.totalVideos})</button>
+        </div>
+        <button class="toolbar-btn" onclick="renderGalleryView(false)">🔄 Refresh</button>
+      </div>
+      ${groupsHtml}
+      ${loadMoreHtml}
+    `;
+    updateStatusBar(GalleryState.items.length, false, `${data.total || 0} media items`);
+  } catch (err) {
+    container.innerHTML = `<div style="padding:40px;text-align:center;color:var(--danger);">Error loading Gallery media.</div>`;
+    updateStatusBar(0, false);
+  }
 }
 
 // ─── Network Drives Navigation ─────────────────────────────────────────────
@@ -1368,16 +1496,156 @@ function handleShareSelection() {
   const paths = Array.from(ExplorerState.selectedItems);
   if (!paths.length || ExplorerState.currentRootId === "this_pc") return;
   const relPath = paths[0];
-  const downloadUrl = `${window.location.origin}/download?root=${ExplorerState.currentRootId}&path=${encodeURIComponent(relPath)}`;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(downloadUrl).then(() => {
-      showToast("Share Link", "Download link copied to clipboard.", "success");
-    }).catch(() => {
-      prompt("Share link:", downloadUrl);
-    });
-  } else {
-    prompt("Share link:", downloadUrl);
-  }
+  const selectedItem = ExplorerState.items.find((i) => i.rel_path === relPath);
+  const itemName = selectedItem ? selectedItem.name : relPath;
+  openShareModal(ExplorerState.currentRootId, relPath, itemName);
+}
+
+function openShareModal(rootId, relPath, itemName) {
+  const directUrl = `${window.location.origin}/download?root=${rootId}&path=${encodeURIComponent(relPath)}`;
+  const winId = "share-qr-modal";
+  if (AppState.windows[winId]) WindowManager.closeWindow(winId);
+
+  const content = `
+    <div style="display:flex;flex-direction:column;height:100%;background:var(--window-bg);padding:18px;gap:14px;overflow-y:auto;">
+      <div>
+        <h2 style="font-size:17px;margin:0 0 4px;">Share via QR Link</h2>
+        <p style="font-size:12px;color:var(--text-muted);margin:0;word-break:break-all;">Item: <strong>${escapeHtml(itemName)}</strong></p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;background:var(--acrylic-subtle);padding:12px;border-radius:10px;border:1px solid var(--acrylic-border);">
+        <div>
+          <label style="display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;">Link Expiration</label>
+          <select id="share-ttl-select" class="form-input" style="padding:6px 8px;font-size:12px;">
+            <option value="10">10 Minutes</option>
+            <option value="60" selected>1 Hour</option>
+            <option value="1440">24 Hours</option>
+            <option value="10080">7 Days</option>
+          </select>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;padding-bottom:6px;">
+          <input type="checkbox" id="share-one-time" />
+          One-time download
+        </label>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-primary" id="share-generate-btn" style="flex:1;min-width:160px;padding:9px 16px;font-size:13px;">Generate QR Share Link</button>
+        <button class="toolbar-btn" id="share-direct-copy-btn">Copy Direct Link</button>
+      </div>
+
+      <div id="share-qr-result" style="display:none;" class="share-qr-box">
+        <img id="share-qr-img" class="share-qr-img" alt="Share QR Code" />
+        <div style="width:100%;display:flex;gap:6px;">
+          <input type="text" id="share-url-input" readonly class="form-input" style="flex:1;padding:6px 8px;font-size:12px;" />
+          <button class="toolbar-btn btn-accent" id="share-copy-url-btn">Copy</button>
+        </div>
+        <div id="share-meta-note" style="font-size:11px;color:var(--text-muted);">Anyone on your Wi-Fi can scan this QR to download without your password.</div>
+      </div>
+
+      <div>
+        <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:6px;">ACTIVE SHARE LINKS</div>
+        <div id="share-active-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+  `;
+
+  WindowManager.createWindow(
+    winId,
+    `Share - ${itemName}`,
+    `<div style="width:20px;height:20px;">${ICONS.share}</div>`,
+    content,
+    {
+      width: 480,
+      height: 580,
+      onInit: (win) => {
+        const resultBox = win.querySelector("#share-qr-result");
+        const qrImg = win.querySelector("#share-qr-img");
+        const urlInput = win.querySelector("#share-url-input");
+        const activeList = win.querySelector("#share-active-list");
+
+        const loadActiveShares = async () => {
+          if (!activeList) return;
+          try {
+            const res = await fetch("/api/share/list");
+            const data = await res.json();
+            const list = data.shares || [];
+            if (!list.length) {
+              activeList.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:8px;">No active share links.</div>`;
+              return;
+            }
+            activeList.innerHTML = list
+              .slice(0, 8)
+              .map(
+                (s) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--acrylic-subtle);border:1px solid var(--acrylic-border);border-radius:8px;font-size:12px;">
+                <div style="min-width:0;flex:1;">
+                  <div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.filename)}</div>
+                  <div style="font-size:11px;color:var(--text-muted);">${s.max_downloads === 1 ? "One-time" : "Multi-use"} · Downloads: ${s.downloads_count}</div>
+                </div>
+                <button class="toolbar-btn" data-revoke="${escapeHtml(s.token)}" style="color:var(--danger);padding:4px 10px;">Revoke</button>
+              </div>`
+              )
+              .join("");
+
+            activeList.querySelectorAll("[data-revoke]").forEach((btn) => {
+              btn.addEventListener("click", async () => {
+                const tok = btn.getAttribute("data-revoke");
+                await fetch("/api/share/revoke", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "X-CSRF-Token": AppState.csrfToken },
+                  body: JSON.stringify({ token: tok }),
+                });
+                loadActiveShares();
+              });
+            });
+          } catch (e) {}
+        };
+
+        win.querySelector("#share-direct-copy-btn")?.addEventListener("click", () => {
+          if (typeof _copyTextWithFallback === "function") _copyTextWithFallback(directUrl, "Authenticated download link copied.");
+          else prompt("Direct link:", directUrl);
+        });
+
+        win.querySelector("#share-copy-url-btn")?.addEventListener("click", () => {
+          if (!urlInput?.value) return;
+          if (typeof _copyTextWithFallback === "function") _copyTextWithFallback(urlInput.value, "Temporary share link copied.");
+          else prompt("Share link:", urlInput.value);
+        });
+
+        win.querySelector("#share-generate-btn")?.addEventListener("click", async () => {
+          const ttl = parseInt(win.querySelector("#share-ttl-select")?.value || "60", 10);
+          const oneTime = win.querySelector("#share-one-time")?.checked ? 1 : 0;
+          try {
+            const res = await fetch("/api/share/create", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": AppState.csrfToken },
+              body: JSON.stringify({
+                root: rootId,
+                path: relPath,
+                ttl_minutes: ttl,
+                max_downloads: oneTime,
+              }),
+            });
+            const data = await res.json();
+            if (data.success) {
+              if (qrImg) qrImg.src = `/api/share/qr?token=${encodeURIComponent(data.share.token)}&t=${Date.now()}`;
+              if (urlInput) urlInput.value = data.share_url;
+              if (resultBox) resultBox.style.display = "flex";
+              loadActiveShares();
+              showToast("Share Link Ready", "Scan the QR code or copy the link.", "success");
+            } else {
+              showToast("Share Error", data.error || "Failed creating share link.", "error");
+            }
+          } catch (err) {
+            showToast("Share Error", "Network error creating share link.", "error");
+          }
+        });
+
+        loadActiveShares();
+      },
+    }
+  );
 }
 
 function handleRenameSelection() {
@@ -1396,35 +1664,97 @@ function handleSortCycle() {
   loadExplorerDirectory(false);
 }
 
-// ─── File Upload Handler ────────────────────────────────────────────────────
-async function handleUploadFiles(files) {
+// ─── File Upload Handler (Real-Time XHR Progress) ───────────────────────────
+function _formatBytesShort(bytes) {
+  if (!bytes) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  let idx = 0;
+  let val = bytes;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+}
+
+function handleUploadFiles(files) {
   if (!files || !files.length || ExplorerState.currentRootId === "this_pc") return;
+
+  const fileList = Array.from(files);
+  const totalBytes = fileList.reduce((acc, f) => acc + (f.size || 0), 0);
+  const label = fileList.length === 1 ? fileList[0].name : `${fileList.length} files`;
 
   const formData = new FormData();
   formData.append("root", ExplorerState.currentRootId);
   formData.append("dest_path", ExplorerState.currentPath);
-  for (let i = 0; i < files.length; i++) {
-    formData.append("file", files[i]);
-  }
+  fileList.forEach((f) => formData.append("file", f));
 
-  showToast("Upload Started", `Uploading ${files.length} file(s)...`, "info");
+  document.getElementById("upload-progress-widget")?.remove();
+  const widget = document.createElement("div");
+  widget.id = "upload-progress-widget";
+  widget.className = "upload-progress-widget";
+  widget.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Uploading ${escapeHtml(label)}</div>
+      <button id="upload-cancel-btn" class="toolbar-btn" style="padding:3px 8px;color:var(--danger);font-size:11px;">Cancel</button>
+    </div>
+    <div class="upload-progress-bar-bg"><div id="upload-progress-fill" class="upload-progress-bar-fill"></div></div>
+    <div id="upload-progress-meta" style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);">
+      <span>0%</span><span>Starting...</span>
+    </div>
+  `;
+  document.body.appendChild(widget);
 
-  try {
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      headers: { "X-CSRF-Token": AppState.csrfToken },
-      body: formData,
-    });
-    const data = await res.json();
-    if (data.success) {
-      showToast("Upload Complete", `Successfully uploaded ${data.saved_count} file(s).`, "success");
-      loadExplorerDirectory(false);
-    } else {
-      showToast("Upload Error", data.error || "Upload failed.", "error");
+  const fillEl = widget.querySelector("#upload-progress-fill");
+  const metaEl = widget.querySelector("#upload-progress-meta");
+  const cancelBtn = widget.querySelector("#upload-cancel-btn");
+  const startTime = Date.now();
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/upload", true);
+  xhr.setRequestHeader("X-CSRF-Token", AppState.csrfToken);
+
+  xhr.upload.onprogress = (ev) => {
+    if (!ev.lengthComputable) return;
+    const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+    const elapsedSec = Math.max(0.2, (Date.now() - startTime) / 1000);
+    const speedMbps = (ev.loaded / (1024 * 1024) / elapsedSec).toFixed(1);
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (metaEl) {
+      metaEl.innerHTML = `<span>${pct}% · ${_formatBytesShort(ev.loaded)} / ${_formatBytesShort(ev.total)}</span><span>${speedMbps} MB/s</span>`;
     }
-  } catch (err) {
+  };
+
+  xhr.onload = () => {
+    widget.remove();
+    try {
+      const data = JSON.parse(xhr.responseText || "{}");
+      if (xhr.status >= 200 && xhr.status < 300 && data.success) {
+        if (typeof TransferHistory !== "undefined") {
+          TransferHistory.add(label, "upload", _formatBytesShort(totalBytes), "Completed");
+        }
+        showToast("Upload Complete", `Successfully uploaded ${data.saved_count} file(s).`, "success");
+        loadExplorerDirectory(false);
+      } else {
+        showToast("Upload Error", data.error || "Upload failed.", "error");
+      }
+    } catch (e) {
+      showToast("Upload Error", "Unexpected server response during upload.", "error");
+    }
+  };
+
+  xhr.onerror = () => {
+    widget.remove();
     showToast("Upload Error", "Network error during upload.", "error");
-  }
+  };
+
+  xhr.onabort = () => {
+    widget.remove();
+    showToast("Upload Cancelled", `Cancelled upload of ${label}.`, "info");
+  };
+
+  cancelBtn?.addEventListener("click", () => xhr.abort());
+  xhr.send(formData);
 }
 
 // ─── Create New Folder ──────────────────────────────────────────────────────
@@ -1536,6 +1866,10 @@ function handleDownloadSelection() {
 }
 
 function triggerDownload(rootId, relPath) {
+  const fileName = relPath.split("/").pop() || relPath;
+  if (typeof TransferHistory !== "undefined") {
+    TransferHistory.add(fileName, "download", "—", "Started");
+  }
   const link = document.createElement("a");
   link.href = `/download?root=${rootId}&path=${encodeURIComponent(relPath)}`;
   link.download = "";
@@ -1563,20 +1897,14 @@ function handleContextMenu(e, relPath) {
       <span style="width:16px;height:16px;">${ICONS.folder}</span>
       <span>${item.is_dir ? "Open" : "Preview / Play"}</span>
     </div>
-    ${
-      !item.is_dir
-        ? `
-      <div class="context-item" onclick="triggerDownload(${ExplorerState.currentRootId}, '${relPath}');hideContextMenu();">
-        <span style="width:16px;height:16px;">${ICONS.download}</span>
-        <span>Download</span>
-      </div>
-      <div class="context-item" onclick="handleShareSelection();hideContextMenu();">
-        <span style="width:16px;height:16px;">${ICONS.share}</span>
-        <span>Copy link</span>
-      </div>
-    `
-        : ""
-    }
+    <div class="context-item" onclick="triggerDownload(${ExplorerState.currentRootId}, '${relPath}');hideContextMenu();">
+      <span style="width:16px;height:16px;">${ICONS.download}</span>
+      <span>${item.is_dir ? "Download as ZIP" : "Download"}</span>
+    </div>
+    <div class="context-item" onclick="selectItemInDOM('${relPath}');handleShareSelection();hideContextMenu();">
+      <span style="width:16px;height:16px;">${ICONS.share}</span>
+      <span>Share / QR link</span>
+    </div>
     <div class="context-divider"></div>
     <div class="context-item" onclick="ExplorerClipboard.action='cut';ExplorerClipboard.srcRootId=${ExplorerState.currentRootId};ExplorerClipboard.paths=['${relPath}'];updateCommandBarButtons();hideContextMenu();">
       <span style="width:16px;height:16px;">${ICONS.cut}</span>

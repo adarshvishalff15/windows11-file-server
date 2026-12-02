@@ -518,19 +518,22 @@ function openRecycleBin() {
 
 // 8. HELP & ABOUT SYSTEM DIALOG
 function openAboutDialog() {
+  const sInfo = (typeof AppState !== "undefined" && AppState.serverInfo) ? AppState.serverInfo : {};
+  const hostOs = sInfo.host_os || "Windows / Linux";
+  const version = sInfo.version || "2.0.0";
   const content = `
-    <div style="padding:28px;text-align:center;background:var(--window-bg);height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+    <div style="padding:28px;text-align:center;background:var(--window-bg);height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow-y:auto;">
       <div style="width:64px;height:64px;margin-bottom:16px;">${ICONS.win11}</div>
       <h1 style="font-size:22px;font-weight:600;margin-bottom:6px;">Windows 11 Virtual Desktop</h1>
-      <div style="font-size:13px;color:var(--accent);margin-bottom:18px;">Remote File & Media Access Platform</div>
+      <div style="font-size:13px;color:var(--accent);margin-bottom:18px;">Remote File & Media Access Platform · v${version}</div>
       <p style="font-size:13px;color:var(--text-secondary);max-width:440px;line-height:1.5;margin-bottom:24px;">
-        A high-performance remote file workspace inspired by Windows 11 Fluent UI, running on Python Flask.
-        Provides secure phone access, HTTP 206 byte-range media streaming, and document preview without capturing your laptop's screen.
+        A high-performance cross-platform (Windows & Linux) remote file workspace inspired by Windows 11 Fluent UI.
+        Includes Phone Camera Scanner, Two-Way Clipboard Sync, QR Share Links, Live Media Gallery, and In-Browser Code Editor.
       </p>
       <div style="display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:12px;text-align:left;background:var(--acrylic-subtle);padding:14px;border-radius:var(--radius-md);border:1px solid var(--acrylic-border);width:100%;max-width:380px;">
-        <span style="color:var(--text-muted);">Host OS:</span><span>Windows 11</span>
-        <span style="color:var(--text-muted);">Python:</span><span>Python 3.14 (Flask)</span>
-        <span style="color:var(--text-muted);">Port:</span><span>6789</span>
+        <span style="color:var(--text-muted);">Host OS:</span><span>${hostOs}</span>
+        <span style="color:var(--text-muted);">Version:</span><span>v${version}</span>
+        <span style="color:var(--text-muted);">Backend:</span><span>Python / Flask</span>
         <span style="color:var(--text-muted);">Security:</span><span>scrypt, CSRF, Safe Roots</span>
       </div>
     </div>
@@ -541,7 +544,7 @@ function openAboutDialog() {
     "About Windows 11 Virtual Desktop",
     `<div style="width:20px;height:20px;">${ICONS.info}</div>`,
     content,
-    { width: 480, height: 440 }
+    { width: 480, height: 460 }
   );
 }
 
@@ -788,6 +791,526 @@ function openPersonalization() {
           if (typeof showToast === "function") showToast("Personalization", "Preferences restored to defaults.", "info");
         });
       }
+    }
+  );
+}
+
+// ─── Helper: HTML escaping safe for standalone desktop apps ──────────────────
+function _escApp(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// ─── 10. PHONE CAMERA DOCUMENT SCANNER ("SCAN TO PC") ───────────────────────
+const ScannerAppState = {
+  pages: [], // { file, url, rotation }
+  filter: "enhance",
+  stream: null,
+};
+
+function _getScannerCssFilter(mode) {
+  if (mode === "grayscale") return "grayscale(1) contrast(1.25)";
+  if (mode === "bw") return "grayscale(1) contrast(1.85) brightness(1.06)";
+  if (mode === "enhance") return "contrast(1.22) saturate(1.1)";
+  return "none";
+}
+
+function _stopScannerWebcam(win) {
+  if (ScannerAppState.stream) {
+    ScannerAppState.stream.getTracks().forEach((t) => t.stop());
+    ScannerAppState.stream = null;
+  }
+  const box = win?.querySelector("#scanner-webcam-box");
+  if (box) box.style.display = "none";
+}
+
+function openDocumentScanner(defaultRootId = null, defaultDestPath = "Scanned") {
+  const roots = AppState.activeRoots || [];
+  const docRoot = roots.find((r) => r.name.toLowerCase().includes("doc")) || roots[0];
+  const initialRootId = defaultRootId !== null ? defaultRootId : (docRoot ? docRoot.id : 0);
+  const defaultStamp = new Date().toISOString().slice(0, 16).replace("T", "_").replace(":", "");
+
+  const rootOptionsHtml = (roots.length ? roots : [{ id: 0, name: "Documents" }])
+    .map((r) => `<option value="${r.id}" ${String(r.id) === String(initialRootId) ? "selected" : ""}>${_escApp(r.name)}</option>`)
+    .join("");
+
+  const content = `
+    <div style="display:flex;flex-direction:column;height:100%;background:var(--window-bg);padding:18px;gap:14px;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h2 style="font-size:18px;margin:0 0 3px;">Phone Camera Document Scanner</h2>
+          <p style="font-size:12px;color:var(--text-muted);margin:0;">Snap notes, receipts, or book pages from your phone and save directly to PC as PDF or JPG.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input type="file" id="scanner-camera-input" accept="image/*" capture="environment" style="display:none;" />
+          <input type="file" id="scanner-gallery-input" accept="image/*" multiple style="display:none;" />
+          <button class="btn-primary" id="scanner-btn-camera" style="width:auto;padding:8px 14px;font-size:12px;">📷 Take Photo</button>
+          <button class="toolbar-btn" id="scanner-btn-gallery">🖼️ Add Photos</button>
+          <button class="toolbar-btn" id="scanner-btn-webcam">🎥 Live Cam</button>
+        </div>
+      </div>
+
+      <div id="scanner-webcam-box" style="display:none;flex-direction:column;align-items:center;gap:10px;padding:12px;background:#0b1120;border-radius:10px;border:1px solid var(--acrylic-border);">
+        <video id="scanner-video" autoplay playsinline style="max-width:100%;max-height:240px;border-radius:8px;"></video>
+        <div style="display:flex;gap:10px;">
+          <button class="btn-primary" id="scanner-snap-btn" style="width:auto;padding:7px 16px;font-size:12px;">Capture Page</button>
+          <button class="toolbar-btn" id="scanner-close-cam">Close Camera</button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:10px;background:var(--acrylic-subtle);padding:12px;border-radius:10px;border:1px solid var(--acrylic-border);">
+        <div>
+          <label style="display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;">Save Location</label>
+          <select id="scanner-root-select" class="form-input" style="padding:6px 8px;font-size:12px;">${rootOptionsHtml}</select>
+        </div>
+        <div>
+          <label style="display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;">Subfolder</label>
+          <input type="text" id="scanner-dest-path" class="form-input" value="${_escApp(defaultDestPath)}" placeholder="Scanned" style="padding:6px 8px;font-size:12px;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;">File Name</label>
+          <input type="text" id="scanner-filename" class="form-input" value="Scan_${defaultStamp}" style="padding:6px 8px;font-size:12px;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;">Output Format</label>
+          <select id="scanner-format" class="form-input" style="padding:6px 8px;font-size:12px;">
+            <option value="pdf" selected>Multi-Page PDF (.pdf)</option>
+            <option value="jpg">JPG Image(s) (.jpg)</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;">Scan Filter</label>
+          <select id="scanner-filter" class="form-input" style="padding:6px 8px;font-size:12px;">
+            <option value="enhance" selected>Auto Color Scan</option>
+            <option value="bw">Crisp B&amp;W Document</option>
+            <option value="grayscale">Grayscale</option>
+            <option value="original">Original Photo</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="scanner-pages-area" style="flex:1;min-height:190px;overflow-y:auto;border:1px dashed var(--acrylic-border);border-radius:10px;padding:12px;">
+        <div style="text-align:center;color:var(--text-muted);padding:38px 16px;font-size:13px;">
+          Tap <strong>Take Photo</strong> on your phone to capture a page, or <strong>Add Photos</strong> to batch-convert images to PDF.
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <span id="scanner-status-text" style="font-size:12px;color:var(--text-muted);">0 page(s) ready</span>
+        <div style="display:flex;gap:8px;">
+          <button class="toolbar-btn" id="scanner-clear-btn">Clear Pages</button>
+          <button class="btn-primary" id="scanner-save-btn" style="width:auto;padding:9px 20px;font-size:13px;">Save to PC</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  WindowManager.createWindow(
+    "doc-scanner",
+    "Document Scanner",
+    `<div style="width:20px;height:20px;">${ICONS.scanner}</div>`,
+    content,
+    {
+      width: 760,
+      height: 590,
+      onInit: (win) => {
+        const camInput = win.querySelector("#scanner-camera-input");
+        const galInput = win.querySelector("#scanner-gallery-input");
+        const pagesArea = win.querySelector("#scanner-pages-area");
+        const statusText = win.querySelector("#scanner-status-text");
+        const filterSel = win.querySelector("#scanner-filter");
+        const rootSel = win.querySelector("#scanner-root-select");
+
+        // Ensure roots are populated if opened quickly after login
+        if (!AppState.activeRoots || !AppState.activeRoots.length) {
+          fetch("/api/roots")
+            .then((r) => r.json())
+            .then((d) => {
+              if (d.success && d.roots && rootSel) {
+                AppState.activeRoots = d.roots;
+                const dRoot = d.roots.find((x) => x.name.toLowerCase().includes("doc")) || d.roots[0];
+                rootSel.innerHTML = d.roots
+                  .map((r) => `<option value="${r.id}" ${dRoot && r.id === dRoot.id ? "selected" : ""}>${_escApp(r.name)}</option>`)
+                  .join("");
+              }
+            })
+            .catch(() => {});
+        }
+
+        const renderPages = () => {
+          const pages = ScannerAppState.pages;
+          if (statusText) statusText.textContent = `${pages.length} page(s) ready`;
+          if (!pages.length) {
+            pagesArea.innerHTML = `
+              <div style="text-align:center;color:var(--text-muted);padding:38px 16px;font-size:13px;">
+                Tap <strong>Take Photo</strong> on your phone to capture a page, or <strong>Add Photos</strong> to batch-convert images to PDF.
+              </div>`;
+            return;
+          }
+          const cssFilter = _getScannerCssFilter(ScannerAppState.filter);
+          pagesArea.innerHTML = `<div class="scanner-pages-grid">${pages
+            .map(
+              (p, idx) => `
+            <div class="scanner-page-card">
+              <div style="font-size:11px;font-weight:600;color:var(--text-secondary);">Page ${idx + 1}</div>
+              <img src="${p.url}" class="scanner-page-thumb" style="filter:${cssFilter};transform:rotate(${p.rotation}deg);" />
+              <div class="scanner-page-actions">
+                <button class="scanner-mini-btn" data-act="rot" data-idx="${idx}" title="Rotate 90°">↻ 90°</button>
+                <button class="scanner-mini-btn" data-act="left" data-idx="${idx}" title="Move left" ${idx === 0 ? "disabled" : ""}>◀</button>
+                <button class="scanner-mini-btn" data-act="right" data-idx="${idx}" title="Move right" ${idx === pages.length - 1 ? "disabled" : ""}>▶</button>
+                <button class="scanner-mini-btn" data-act="del" data-idx="${idx}" style="color:var(--danger);" title="Remove">✕</button>
+              </div>
+            </div>`
+            )
+            .join("")}</div>`;
+
+          pagesArea.querySelectorAll(".scanner-mini-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const idx = parseInt(btn.getAttribute("data-idx"), 10);
+              const act = btn.getAttribute("data-act");
+              if (act === "rot") {
+                ScannerAppState.pages[idx].rotation = (ScannerAppState.pages[idx].rotation + 90) % 360;
+              } else if (act === "left" && idx > 0) {
+                const tmp = ScannerAppState.pages[idx - 1];
+                ScannerAppState.pages[idx - 1] = ScannerAppState.pages[idx];
+                ScannerAppState.pages[idx] = tmp;
+              } else if (act === "right" && idx < ScannerAppState.pages.length - 1) {
+                const tmp = ScannerAppState.pages[idx + 1];
+                ScannerAppState.pages[idx + 1] = ScannerAppState.pages[idx];
+                ScannerAppState.pages[idx] = tmp;
+              } else if (act === "del") {
+                URL.revokeObjectURL(ScannerAppState.pages[idx].url);
+                ScannerAppState.pages.splice(idx, 1);
+              }
+              renderPages();
+            });
+          });
+        };
+
+        const addFiles = (fileList) => {
+          Array.from(fileList || []).forEach((file) => {
+            if (!file.type.startsWith("image/") && !/\.(jpg|jpeg|png|webp|bmp)$/i.test(file.name)) return;
+            ScannerAppState.pages.push({
+              file,
+              url: URL.createObjectURL(file),
+              rotation: 0,
+            });
+          });
+          renderPages();
+        };
+
+        win.querySelector("#scanner-btn-camera")?.addEventListener("click", () => camInput?.click());
+        win.querySelector("#scanner-btn-gallery")?.addEventListener("click", () => galInput?.click());
+        camInput?.addEventListener("change", (e) => {
+          addFiles(e.target.files);
+          camInput.value = "";
+        });
+        galInput?.addEventListener("change", (e) => {
+          addFiles(e.target.files);
+          galInput.value = "";
+        });
+
+        filterSel?.addEventListener("change", (e) => {
+          ScannerAppState.filter = e.target.value;
+          renderPages();
+        });
+
+        win.querySelector("#scanner-clear-btn")?.addEventListener("click", () => {
+          ScannerAppState.pages.forEach((p) => URL.revokeObjectURL(p.url));
+          ScannerAppState.pages = [];
+          renderPages();
+        });
+
+        // Live Webcam option (works on localhost or HTTPS)
+        win.querySelector("#scanner-btn-webcam")?.addEventListener("click", async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast("Camera Info", "Live preview needs HTTPS or localhost; use 'Take Photo' on HTTP LAN.", "info", 5000);
+            return;
+          }
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+            ScannerAppState.stream = stream;
+            const box = win.querySelector("#scanner-webcam-box");
+            const video = win.querySelector("#scanner-video");
+            if (video) video.srcObject = stream;
+            if (box) box.style.display = "flex";
+          } catch (err) {
+            showToast("Camera Unavailable", "Use 'Take Photo' button to open your phone camera directly.", "info", 4500);
+          }
+        });
+
+        win.querySelector("#scanner-close-cam")?.addEventListener("click", () => _stopScannerWebcam(win));
+        win.querySelector("#scanner-snap-btn")?.addEventListener("click", () => {
+          const video = win.querySelector("#scanner-video");
+          if (!video || !video.videoWidth) return;
+          const canvas = document.createElement("canvas");
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          canvas.getContext("2d").drawImage(video, 0, 0);
+          canvas.toBlob((blob) => {
+            if (!blob) return;
+            const f = new File([blob], `cam_page_${Date.now()}.jpg`, { type: "image/jpeg" });
+            addFiles([f]);
+          }, "image/jpeg", 0.92);
+        });
+
+        win.querySelector("#scanner-save-btn")?.addEventListener("click", async () => {
+          if (!ScannerAppState.pages.length) {
+            showToast("Scanner", "Capture or add at least one page first.", "info");
+            return;
+          }
+          const saveBtn = win.querySelector("#scanner-save-btn");
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving...";
+
+          try {
+            const fd = new FormData();
+            fd.append("root", rootSel?.value || "0");
+            fd.append("dest_path", win.querySelector("#scanner-dest-path")?.value.trim() || "Scanned");
+            fd.append("filename", win.querySelector("#scanner-filename")?.value.trim() || "");
+            fd.append("format", win.querySelector("#scanner-format")?.value || "pdf");
+            fd.append("filter", ScannerAppState.filter);
+            fd.append("rotations", JSON.stringify(ScannerAppState.pages.map((p) => p.rotation)));
+            ScannerAppState.pages.forEach((p, idx) => fd.append("pages", p.file, p.file.name || `page_${idx + 1}.jpg`));
+
+            const res = await fetch("/api/scan/save", {
+              method: "POST",
+              headers: { "X-CSRF-Token": AppState.csrfToken },
+              body: fd,
+            });
+            const data = await res.json();
+            if (data.success) {
+              _stopScannerWebcam(win);
+              ScannerAppState.pages.forEach((p) => URL.revokeObjectURL(p.url));
+              ScannerAppState.pages = [];
+              renderPages();
+              const savedLabel = (data.saved_paths || []).join(", ");
+              if (typeof TransferHistory !== "undefined") {
+                TransferHistory.add(savedLabel || "Scanned.pdf", "upload", `${data.page_count} pages`, "Saved");
+              }
+              showToast("Scan Saved", `Saved ${savedLabel} to ${data.root_name}`, "success", 5000);
+              if (statusText) {
+                statusText.innerHTML = `Saved to <strong>${_escApp(data.root_name)}/${_escApp(savedLabel)}</strong> · <a href="#" id="scanner-open-folder" style="color:var(--accent);">Open Folder</a>`;
+                statusText.querySelector("#scanner-open-folder")?.addEventListener("click", (ev) => {
+                  ev.preventDefault();
+                  if (typeof openExplorer === "function") openExplorer(data.root_id, data.dest_path || "");
+                });
+              }
+            } else {
+              showToast("Scanner Error", data.error || "Failed to save scan.", "error");
+            }
+          } catch (err) {
+            showToast("Scanner Error", "Network error while saving scanned document.", "error");
+          } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Save to PC";
+          }
+        });
+
+        renderPages();
+      },
+    }
+  );
+}
+
+// ─── 11. TWO-WAY CLIPBOARD SYNC (PC <-> PHONE) ──────────────────────────────
+let _clipboardPollTimer = null;
+
+function _copyTextWithFallback(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast("Clipboard", successMsg, "success");
+    }).catch(() => {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      showToast("Clipboard", successMsg, "success");
+    });
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    showToast("Clipboard", successMsg, "success");
+  }
+}
+
+function openClipboardSync() {
+  if (_clipboardPollTimer) {
+    clearInterval(_clipboardPollTimer);
+    _clipboardPollTimer = null;
+  }
+
+  const content = `
+    <div style="display:flex;flex-direction:column;height:100%;background:var(--window-bg);padding:18px;gap:14px;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+          <h2 style="font-size:18px;margin:0 0 3px;">Two-Way Clipboard Sync</h2>
+          <p style="font-size:12px;color:var(--text-muted);margin:0;">Copy text, links, or OTPs between your host PC (Windows / Linux) and phone.</p>
+        </div>
+        <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="clip-auto-refresh" checked />
+          Auto-refresh (3s)
+        </label>
+      </div>
+
+      <div style="background:var(--acrylic-subtle);border:1px solid var(--acrylic-border);border-radius:10px;padding:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">HOST PC CLIPBOARD</span>
+          <div style="display:flex;gap:6px;">
+            <button class="toolbar-btn" id="clip-refresh-btn">🔄 Refresh</button>
+            <button class="toolbar-btn btn-accent" id="clip-copy-pc-btn">📋 Copy to Phone</button>
+          </div>
+        </div>
+        <textarea id="clip-pc-text" readonly rows="4" placeholder="PC clipboard is empty..." style="width:100%;box-sizing:border-box;background:rgba(0,0,0,0.2);border:1px solid var(--acrylic-border);border-radius:8px;padding:10px;color:var(--text-main);font-family:Consolas,monospace;font-size:12.5px;resize:vertical;"></textarea>
+      </div>
+
+      <div style="background:var(--acrylic-subtle);border:1px solid var(--acrylic-border);border-radius:10px;padding:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">SEND FROM PHONE TO PC</span>
+          <div style="display:flex;gap:6px;">
+            <button class="toolbar-btn" id="clip-paste-phone-btn">📥 Paste Phone</button>
+            <button class="btn-primary" id="clip-send-btn" style="width:auto;padding:6px 14px;font-size:12px;">Send to PC</button>
+          </div>
+        </div>
+        <textarea id="clip-send-input" rows="3" placeholder="Type or paste a link, note, or OTP to copy onto your PC..." style="width:100%;box-sizing:border-box;background:rgba(0,0,0,0.2);border:1px solid var(--acrylic-border);border-radius:8px;padding:10px;color:var(--text-main);font-family:Consolas,monospace;font-size:12.5px;resize:vertical;"></textarea>
+      </div>
+
+      <div style="flex:1;min-height:110px;">
+        <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;">RECENT SYNC HISTORY</div>
+        <div id="clip-history-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </div>
+  `;
+
+  WindowManager.createWindow(
+    "clipboard-sync",
+    "Clipboard Sync",
+    `<div style="width:20px;height:20px;">${ICONS.clipboard}</div>`,
+    content,
+    {
+      width: 640,
+      height: 560,
+      onInit: (win) => {
+        const pcTextEl = win.querySelector("#clip-pc-text");
+        const sendInput = win.querySelector("#clip-send-input");
+        const historyList = win.querySelector("#clip-history-list");
+        const autoChk = win.querySelector("#clip-auto-refresh");
+
+        const renderHistory = (history = []) => {
+          if (!historyList) return;
+          if (!history.length) {
+            historyList.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:12px;text-align:center;">No clipboard items synced yet.</div>`;
+            return;
+          }
+          historyList.innerHTML = history
+            .map(
+              (h, i) => `
+            <div class="clipboard-history-item">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--text-muted);">
+                <span>${_escApp((h.source || "sync").toUpperCase())} · ${new Date(h.timestamp).toLocaleTimeString()}</span>
+                <div style="display:flex;gap:6px;">
+                  <button class="scanner-mini-btn" style="padding:3px 8px;" data-hact="copy" data-hidx="${i}">Copy</button>
+                  <button class="scanner-mini-btn" style="padding:3px 8px;" data-hact="push" data-hidx="${i}">Push to PC</button>
+                </div>
+              </div>
+              <div style="font-size:12.5px;color:var(--text-main);word-break:break-word;max-height:54px;overflow:hidden;">${_escApp(h.text)}</div>
+            </div>`
+            )
+            .join("");
+
+          historyList.querySelectorAll("[data-hact]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const item = history[parseInt(btn.getAttribute("data-hidx"), 10)];
+              if (!item) return;
+              if (btn.getAttribute("data-hact") === "copy") {
+                _copyTextWithFallback(item.text, "Copied item to device clipboard.");
+              } else {
+                sendTextToPc(item.text);
+              }
+            });
+          });
+        };
+
+        const fetchClipboard = async () => {
+          if (!document.body.contains(win)) {
+            if (_clipboardPollTimer) {
+              clearInterval(_clipboardPollTimer);
+              _clipboardPollTimer = null;
+            }
+            return;
+          }
+          try {
+            const res = await fetch("/api/clipboard");
+            const data = await res.json();
+            if (data.success) {
+              if (pcTextEl) pcTextEl.value = data.text || "";
+              renderHistory(data.history || []);
+            }
+          } catch (e) {}
+        };
+
+        const sendTextToPc = async (txt) => {
+          if (!txt) {
+            showToast("Clipboard", "Enter or paste text to send to PC.", "info");
+            return;
+          }
+          try {
+            const res = await fetch("/api/clipboard", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": AppState.csrfToken,
+              },
+              body: JSON.stringify({ text: txt, source: "phone" }),
+            });
+            const data = await res.json();
+            if (data.success) {
+              if (pcTextEl) pcTextEl.value = data.text || txt;
+              renderHistory(data.history || []);
+              showToast("Clipboard Synced", data.os_written ? "Copied onto host PC clipboard." : "Saved to shared clipboard history.", "success");
+            } else {
+              showToast("Clipboard Error", data.error || "Failed to sync clipboard.", "error");
+            }
+          } catch (err) {
+            showToast("Clipboard Error", "Network error syncing clipboard.", "error");
+          }
+        };
+
+        win.querySelector("#clip-refresh-btn")?.addEventListener("click", fetchClipboard);
+        win.querySelector("#clip-copy-pc-btn")?.addEventListener("click", () => {
+          if (pcTextEl && pcTextEl.value) _copyTextWithFallback(pcTextEl.value, "Host PC clipboard copied!");
+          else showToast("Clipboard", "Host clipboard is currently empty.", "info");
+        });
+        win.querySelector("#clip-paste-phone-btn")?.addEventListener("click", async () => {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            try {
+              const txt = await navigator.clipboard.readText();
+              if (sendInput) sendInput.value = txt;
+              return;
+            } catch (e) {}
+          }
+          showToast("Paste", "Tap inside the box above and paste manually.", "info");
+        });
+        win.querySelector("#clip-send-btn")?.addEventListener("click", () => {
+          sendTextToPc(sendInput?.value || "");
+        });
+
+        _clipboardPollTimer = setInterval(() => {
+          if (autoChk && autoChk.checked) fetchClipboard();
+        }, 3000);
+
+        fetchClipboard();
+      },
     }
   );
 }

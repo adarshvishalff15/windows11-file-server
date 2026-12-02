@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/win11.css?v=3" />
-  <link rel="stylesheet" href="/static/css/viewers.css?v=3" />
+  <link rel="stylesheet" href="/static/css/win11.css?v=5" />
+  <link rel="stylesheet" href="/static/css/viewers.css?v=5" />
 </head>
 <body>
 
@@ -77,6 +77,14 @@
       <div class="desktop-icon" ondblclick="openCursorSettings()" onclick="selectDesktopIcon(this)" title="Cursor Settings">
         <div class="desktop-icon-img" data-icon="mouse"></div>
         <div class="desktop-icon-label">Cursor</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openDocumentScanner()" onclick="selectDesktopIcon(this)" title="Phone Document Scanner">
+        <div class="desktop-icon-img" data-icon="scanner"></div>
+        <div class="desktop-icon-label">Scanner</div>
+      </div>
+      <div class="desktop-icon" ondblclick="openClipboardSync()" onclick="selectDesktopIcon(this)" title="PC ↔ Phone Clipboard Sync">
+        <div class="desktop-icon-img" data-icon="clipboard"></div>
+        <div class="desktop-icon-label">Clipboard</div>
       </div>
     </div>
 
@@ -191,6 +199,15 @@
       </div>
       <div class="start-app-item" id="sm-cursor" onclick="openCursorSettings();document.getElementById('start-menu').classList.remove('open');">
         <div class="start-app-icon" data-icon="mouse"></div><span>Cursor</span>
+      </div>
+      <div class="start-app-item" id="sm-scanner" onclick="openDocumentScanner();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="scanner"></div><span>Scanner</span>
+      </div>
+      <div class="start-app-item" id="sm-clipboard" onclick="openClipboardSync();document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="clipboard"></div><span>Clipboard</span>
+      </div>
+      <div class="start-app-item" id="sm-gallery" onclick="openExplorer('gallery');document.getElementById('start-menu').classList.remove('open');">
+        <div class="start-app-icon" data-icon="gallery"></div><span>Gallery</span>
       </div>
       <div class="start-app-item" id="sm-about" onclick="openAboutDialog();document.getElementById('start-menu').classList.remove('open');">
         <div class="start-app-icon" data-icon="help"></div><span>About</span>
@@ -403,14 +420,14 @@
   <div id="win-context-menu" class="win-context-menu" role="menu"></div>
 
   <!-- Scripts -->
-  <script src="/static/js/icons.js?v=4"></script>
-  <script src="/static/js/desktop_apps.js?v=4"></script>
-  <script src="/static/js/app.js?v=4"></script>
-  <script src="/static/js/explorer.js?v=4"></script>
-  <script src="/static/js/viewers.js?v=4"></script>
-  <script src="/static/js/admin.js?v=4"></script>
-  <script src="/static/js/cursor.js?v=4"></script>
-  <script src="/static/js/touch.js?v=4"></script>
+  <script src="/static/js/icons.js?v=5"></script>
+  <script src="/static/js/desktop_apps.js?v=5"></script>
+  <script src="/static/js/app.js?v=5"></script>
+  <script src="/static/js/explorer.js?v=5"></script>
+  <script src="/static/js/viewers.js?v=5"></script>
+  <script src="/static/js/admin.js?v=5"></script>
+  <script src="/static/js/cursor.js?v=5"></script>
+  <script src="/static/js/touch.js?v=5"></script>
   <script>
     // Icon initialization
     if (typeof renderIcons === "function") renderIcons(document);

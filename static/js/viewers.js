@@ -576,28 +576,134 @@ function openMediaPlayer(rootId = 0, relPath = "", filename = "Media Player", ca
   }
 }
 
+function _escViewer(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function openGalleryLightbox(items, startIndex = 0) {
+  if (!items || !items.length) return;
+  let currentIdx = Math.max(0, Math.min(startIndex, items.length - 1));
+  let rotation = 0;
+  let zoom = 1;
+  const windowId = `lightbox-${Date.now()}`;
+
+  const content = `
+    <div style="display:flex;flex-direction:column;height:100%;background:#090d16;user-select:none;">
+      <div id="lb-stage" style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;">
+        ${items.length > 1 ? `<button id="lb-prev" class="toolbar-btn" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);z-index:10;background:rgba(15,23,42,0.75);padding:10px 12px;" title="Previous">◀</button>` : ""}
+        <img id="lb-img" style="max-width:100%;max-height:100%;object-fit:contain;transition:transform 0.2s ease;" />
+        ${items.length > 1 ? `<button id="lb-next" class="toolbar-btn" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:10;background:rgba(15,23,42,0.75);padding:10px 12px;" title="Next">▶</button>` : ""}
+      </div>
+      <div style="padding:10px 16px;background:var(--acrylic-subtle);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--acrylic-border);">
+        <span id="lb-caption" style="font-size:12px;color:var(--text-muted);"></span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="toolbar-btn" id="lb-zoom-out" title="Zoom Out">-</button>
+          <button class="toolbar-btn" id="lb-zoom-in" title="Zoom In">+</button>
+          <button class="toolbar-btn" id="lb-rotate">Rotate</button>
+          <a class="toolbar-btn btn-accent" id="lb-download" download style="text-decoration:none;">Download</a>
+        </div>
+      </div>
+    </div>
+  `;
+
+  WindowManager.createWindow(
+    windowId,
+    items[currentIdx].name || "Photos",
+    `<div style="width:20px;height:20px;">${ICONS.image}</div>`,
+    content,
+    {
+      width: 780,
+      height: 560,
+      onInit: (win) => {
+        const imgEl = win.querySelector("#lb-img");
+        const capEl = win.querySelector("#lb-caption");
+        const dlEl = win.querySelector("#lb-download");
+        const stageEl = win.querySelector("#lb-stage");
+        const titleEl = win.querySelector(".win-title-text");
+
+        const applyTransform = () => {
+          if (imgEl) imgEl.style.transform = `rotate(${rotation}deg) scale(${zoom})`;
+        };
+
+        const renderSlide = (idx) => {
+          currentIdx = (idx + items.length) % items.length;
+          rotation = 0;
+          zoom = 1;
+          const it = items[currentIdx];
+          const url = `/preview?root=${it.root_id ?? it.rootId}&path=${encodeURIComponent(it.rel_path)}`;
+          const dlUrl = `/download?root=${it.root_id ?? it.rootId}&path=${encodeURIComponent(it.rel_path)}`;
+          if (imgEl) imgEl.src = url;
+          if (dlEl) dlEl.href = dlUrl;
+          if (titleEl) titleEl.textContent = it.name || "Photo";
+          if (capEl) capEl.textContent = `${it.name} (${currentIdx + 1} / ${items.length})`;
+          applyTransform();
+        };
+
+        win.querySelector("#lb-prev")?.addEventListener("click", () => renderSlide(currentIdx - 1));
+        win.querySelector("#lb-next")?.addEventListener("click", () => renderSlide(currentIdx + 1));
+        win.querySelector("#lb-rotate")?.addEventListener("click", () => {
+          rotation = (rotation + 90) % 360;
+          applyTransform();
+        });
+        win.querySelector("#lb-zoom-in")?.addEventListener("click", () => {
+          zoom = Math.min(3, +(zoom + 0.25).toFixed(2));
+          applyTransform();
+        });
+        win.querySelector("#lb-zoom-out")?.addEventListener("click", () => {
+          zoom = Math.max(0.5, +(zoom - 0.25).toFixed(2));
+          applyTransform();
+        });
+
+        let touchStartX = 0;
+        stageEl?.addEventListener("touchstart", (e) => {
+          if (e.touches.length === 1) touchStartX = e.touches[0].clientX;
+        }, { passive: true });
+        stageEl?.addEventListener("touchend", (e) => {
+          if (items.length <= 1 || !e.changedTouches.length) return;
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          if (Math.abs(dx) > 50) renderSlide(dx < 0 ? currentIdx + 1 : currentIdx - 1);
+        }, { passive: true });
+
+        const keyHandler = (e) => {
+          if (!document.body.contains(win)) {
+            document.removeEventListener("keydown", keyHandler);
+            return;
+          }
+          if (AppState.activeWindowId !== windowId) return;
+          if (e.key === "ArrowLeft") renderSlide(currentIdx - 1);
+          else if (e.key === "ArrowRight") renderSlide(currentIdx + 1);
+        };
+        document.addEventListener("keydown", keyHandler);
+
+        renderSlide(currentIdx);
+      },
+    }
+  );
+}
+
 // --- DOCUMENT & FILE PREVIEWERS ---
 async function openDocumentViewer(rootId, relPath, filename, category) {
   const windowId = `doc-${Date.now()}`;
 
-  // 1. IMAGE LIGHTBOX
+  // 1. IMAGE LIGHTBOX (supports sibling navigation in Explorer)
   if (category === "image") {
-    const imgUrl = `/preview?root=${rootId}&path=${encodeURIComponent(relPath)}`;
-    const content = `
-      <div style="display:flex;flex-direction:column;height:100%;background:#090d16;">
-        <div style="flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;">
-          <img src="${imgUrl}" id="lightbox-img" style="max-width:100%;max-height:100%;object-fit:contain;transition:transform 0.2s ease;" />
-        </div>
-        <div style="padding:10px 16px;background:var(--acrylic-subtle);display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--acrylic-border);">
-          <span style="font-size:12px;color:var(--text-muted);">${filename}</span>
-          <div style="display:flex;gap:8px;">
-            <button class="toolbar-btn" onclick="document.getElementById('lightbox-img').style.transform += ' rotate(90deg)'">Rotate</button>
-            <a class="toolbar-btn btn-accent" href="/download?root=${rootId}&path=${encodeURIComponent(relPath)}" download style="text-decoration:none;">Download</a>
-          </div>
-        </div>
-      </div>
-    `;
-    WindowManager.createWindow(windowId, filename, `<div style="width:20px;height:20px;">${ICONS.image}</div>`, content, { width: 720, height: 540 });
+    let siblingImages = [];
+    if (typeof ExplorerState !== "undefined" && Array.isArray(ExplorerState.items)) {
+      siblingImages = ExplorerState.items
+        .filter((i) => !i.is_dir && i.category === "image")
+        .map((i) => ({ root_id: ExplorerState.currentRootId, rel_path: i.rel_path, name: i.name }));
+    }
+    const startIdx = siblingImages.findIndex((i) => i.rel_path === relPath);
+    if (siblingImages.length > 0 && startIdx >= 0) {
+      openGalleryLightbox(siblingImages, startIdx);
+    } else {
+      openGalleryLightbox([{ root_id: rootId, rel_path: relPath, name: filename }], 0);
+    }
     return;
   }
 
@@ -774,27 +880,129 @@ async function openDocumentViewer(rootId, relPath, filename, category) {
     return;
   }
 
-  // 6. CODE & TEXT VIEWER
+  // 6. CODE & TEXT VIEWER / IN-BROWSER EDITOR
   if (category === "text") {
     const res = await fetch(`/api/preview/text?root=${rootId}&path=${encodeURIComponent(relPath)}`);
     const data = await res.json();
-
-    // Escape HTML to prevent execution/XSS
-    const safeContent = (data.content || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+    const initialText = data.content || "";
+    const safeContent = _escViewer(initialText);
+    const canEdit = !data.truncated && (!AppState.user?.permissions || AppState.user.permissions.upload !== false);
 
     const content = `
       <div class="doc-viewer-container">
-        <div class="doc-toolbar">
-          <span style="font-size:12px;color:var(--text-muted);">${filename} (${data.total_lines} lines · ${data.encoding})</span>
-          <a class="toolbar-btn btn-accent" href="/download?root=${rootId}&path=${encodeURIComponent(relPath)}" download style="text-decoration:none;">Download</a>
+        <div class="doc-toolbar" style="flex-wrap:wrap;gap:8px;">
+          <span id="txt-meta-${windowId}" style="font-size:12px;color:var(--text-muted);">${_escViewer(filename)} (${data.total_lines || 0} lines · ${_escViewer(data.encoding || "utf-8")})</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            ${canEdit ? `<button class="toolbar-btn" id="txt-mode-${windowId}">✏️ Edit</button>` : ""}
+            ${canEdit ? `<button class="btn-primary" id="txt-save-${windowId}" style="display:none;width:auto;padding:5px 14px;font-size:12px;">💾 Save (Ctrl+S)</button>` : ""}
+            <a class="toolbar-btn btn-accent" href="/download?root=${rootId}&path=${encodeURIComponent(relPath)}" download style="text-decoration:none;">Download</a>
+          </div>
         </div>
-        <pre class="code-viewer-container"><code>${safeContent}</code></pre>
+        <pre id="txt-pre-${windowId}" class="code-viewer-container"><code>${safeContent}</code></pre>
+        ${canEdit ? `<textarea id="txt-edit-${windowId}" class="code-editor-textarea" style="display:none;" spellcheck="false"></textarea>` : ""}
       </div>
     `;
-    WindowManager.createWindow(windowId, filename, `<div style="width:20px;height:20px;">${ICONS.text}</div>`, content, { width: 780, height: 520 });
+
+    WindowManager.createWindow(windowId, filename, `<div style="width:20px;height:20px;">${ICONS.text}</div>`, content, {
+      width: 820,
+      height: 540,
+      onInit: (win) => {
+        if (!canEdit) return;
+        const modeBtn = win.querySelector(`#txt-mode-${windowId}`);
+        const saveBtn = win.querySelector(`#txt-save-${windowId}`);
+        const preEl = win.querySelector(`#txt-pre-${windowId}`);
+        const taEl = win.querySelector(`#txt-edit-${windowId}`);
+        const metaEl = win.querySelector(`#txt-meta-${windowId}`);
+        const titleEl = win.querySelector(".win-title-text");
+
+        let isEditMode = false;
+        let isDirty = false;
+        let savedSnapshot = initialText;
+        if (taEl) taEl.value = initialText;
+
+        const updateMeta = () => {
+          const val = taEl ? taEl.value : savedSnapshot;
+          const lines = val.split("\n").length;
+          const dirtyTag = isDirty ? " · • Unsaved" : "";
+          if (metaEl) metaEl.textContent = `${filename} (${lines} lines · ${val.length} chars${dirtyTag})`;
+          if (titleEl) titleEl.textContent = isDirty ? `● ${filename}` : filename;
+        };
+
+        const toggleMode = () => {
+          if (!taEl || !preEl) return;
+          isEditMode = !isEditMode;
+          if (isEditMode) {
+            preEl.style.display = "none";
+            taEl.style.display = "block";
+            if (saveBtn) saveBtn.style.display = "inline-flex";
+            if (modeBtn) modeBtn.textContent = "👁️ Preview";
+            taEl.focus();
+          } else {
+            preEl.innerHTML = `<code>${_escViewer(taEl.value)}</code>`;
+            taEl.style.display = "none";
+            preEl.style.display = "block";
+            if (saveBtn) saveBtn.style.display = "none";
+            if (modeBtn) modeBtn.textContent = "✏️ Edit";
+          }
+        };
+
+        const saveFile = async () => {
+          if (!taEl || !saveBtn) return;
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving...";
+          try {
+            const saveRes = await fetch("/api/preview/text/save", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": AppState.csrfToken,
+              },
+              body: JSON.stringify({
+                root: rootId,
+                path: relPath,
+                content: taEl.value,
+              }),
+            });
+            const saveData = await saveRes.json();
+            if (saveData.success) {
+              savedSnapshot = taEl.value;
+              isDirty = false;
+              preEl.innerHTML = `<code>${_escViewer(savedSnapshot)}</code>`;
+              updateMeta();
+              showToast("File Saved", `Saved changes to ${filename}.`, "success");
+            } else {
+              showToast("Save Error", saveData.error || "Failed to save file.", "error");
+            }
+          } catch (err) {
+            showToast("Save Error", "Network error saving file.", "error");
+          } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "💾 Save (Ctrl+S)";
+          }
+        };
+
+        modeBtn?.addEventListener("click", toggleMode);
+        saveBtn?.addEventListener("click", saveFile);
+        taEl?.addEventListener("input", () => {
+          isDirty = taEl.value !== savedSnapshot;
+          updateMeta();
+        });
+        taEl?.addEventListener("keydown", (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+            e.preventDefault();
+            saveFile();
+          } else if (e.key === "Tab") {
+            e.preventDefault();
+            const start = taEl.selectionStart;
+            const end = taEl.selectionEnd;
+            taEl.value = taEl.value.substring(0, start) + "  " + taEl.value.substring(end);
+            taEl.selectionStart = taEl.selectionEnd = start + 2;
+            isDirty = taEl.value !== savedSnapshot;
+            updateMeta();
+          }
+        });
+      },
+    });
     return;
   }
 

@@ -705,3 +705,98 @@ video.win-video { width: 100%; height: 100%; max-height: 100%; object-fit: conta
   touch-action: manipulation;
 }
 
+/* ─── v2.0.0 New Features Styles ────────────────────────────── */
+.gallery-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+}
+.gallery-filter-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.gallery-month-title {
+  font-size: 13px; font-weight: 600; color: var(--text-main);
+  margin: 18px 0 10px; display: flex; align-items: center; gap: 8px;
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+}
+.gallery-card {
+  position: relative; aspect-ratio: 1 / 1; border-radius: 8px;
+  overflow: hidden; background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08); cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.gallery-card:hover { transform: scale(1.02); border-color: var(--accent); }
+.gallery-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-card-overlay {
+  position: absolute; inset: auto 0 0 0; padding: 18px 8px 6px;
+  background: linear-gradient(transparent, rgba(0,0,0,0.78));
+  color: #fff; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.gallery-video-badge {
+  position: absolute; top: 8px; right: 8px; width: 28px; height: 28px;
+  border-radius: 50%; background: rgba(0,0,0,0.65); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.gallery-video-placeholder {
+  width: 100%; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px;
+  background: linear-gradient(135deg, rgba(139,92,246,0.22), rgba(0,120,212,0.18));
+}
+
+.scanner-pages-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 12px; padding: 4px;
+}
+.scanner-page-card {
+  background: var(--acrylic-subtle); border: 1px solid var(--acrylic-border);
+  border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+}
+.scanner-page-thumb {
+  width: 100%; height: 150px; object-fit: contain; border-radius: 6px;
+  background: #0b1120; transition: filter 0.15s ease, transform 0.15s ease;
+}
+.scanner-page-actions { display: flex; justify-content: space-between; gap: 4px; }
+.scanner-mini-btn {
+  flex: 1; border: 1px solid var(--acrylic-border); background: rgba(255,255,255,0.05);
+  color: var(--text-main); border-radius: 5px; font-size: 11px; padding: 4px 0; cursor: pointer;
+}
+.scanner-mini-btn:hover { background: rgba(255,255,255,0.12); }
+
+.code-editor-textarea {
+  flex: 1; width: 100%; border: none; outline: none; resize: none;
+  padding: 16px 20px; background: #0f172a; color: #e2e8f0;
+  font-family: Consolas, "Courier New", monospace; font-size: 13.5px; line-height: 1.55;
+  tab-size: 4;
+}
+[data-theme="light"] .code-editor-textarea { background: #f8fafc; color: #0f172a; }
+
+.upload-progress-widget {
+  position: fixed; right: 18px; bottom: calc(var(--taskbar-h) + 14px);
+  width: min(340px, calc(100vw - 32px)); z-index: 4500;
+  background: var(--window-bg); backdrop-filter: blur(22px);
+  border: 1px solid var(--acrylic-border); border-radius: 12px;
+  padding: 14px 16px; box-shadow: 0 14px 36px rgba(0,0,0,0.42);
+}
+.upload-progress-bar-bg {
+  height: 7px; border-radius: 99px; background: rgba(255,255,255,0.12);
+  overflow: hidden; margin: 10px 0 6px;
+}
+.upload-progress-bar-fill {
+  height: 100%; width: 0%; background: var(--accent); transition: width 0.12s linear;
+}
+
+.clipboard-history-item {
+  padding: 10px 12px; border-radius: 8px; background: var(--acrylic-subtle);
+  border: 1px solid var(--acrylic-border); display: flex; flex-direction: column; gap: 6px;
+}
+.share-qr-box {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 16px; background: rgba(255,255,255,0.04); border: 1px solid var(--acrylic-border);
+  border-radius: 12px; margin-top: 12px;
+}
+.share-qr-img {
+  width: 190px; height: 190px; border-radius: 10px; background: #fff; padding: 8px;
+}
+
+

@@ -8,11 +8,13 @@ the Flask server.
 import argparse
 import io
 import os
+import re
 import shutil
 import socket
+import subprocess
 import sys
 
-from config import APP_NAME, HOST, PORT, ROOTS, DEBUG
+from config import APP_NAME, APP_VERSION, HOST, HOST_OS, PORT, ROOTS, DEBUG
 
 
 def _configure_console_encoding() -> None:
@@ -92,6 +94,25 @@ def get_local_ip_addresses() -> list[str]:
                 extra_ips.append(ip)
     except Exception:
         pass
+
+    # On Linux, /etc/hosts often maps hostname to 127.0.1.1, so also query ip/hostname -I
+    if os.name != "nt":
+        for cmd in (["hostname", "-I"], ["ip", "-4", "-o", "addr", "show"]):
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=1.5)
+                if res.returncode == 0 and res.stdout:
+                    for token in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", res.stdout):
+                        if (
+                            not token.startswith("127.")
+                            and not token.startswith("169.254.")
+                            and token not in ip_list
+                            and token not in extra_ips
+                        ):
+                            extra_ips.append(token)
+                    if extra_ips:
+                        break
+            except Exception:
+                pass
 
     extra_ips.sort(key=_ip_priority)
     ip_list.extend(extra_ips)
@@ -255,9 +276,10 @@ def run_server(show_all_qr: bool = False):
      \  /\  /  | | | | | (_| | (_) \ V  V /\__ \ | || |
       \/  \/   |_|_| |_|\__,_|\___/ \_/\_/ |___/ |_||_|
       
-  REMOTE FILE & MEDIA ACCESS PLATFORM
+  REMOTE FILE & MEDIA ACCESS PLATFORM  (v{APP_VERSION})
 ======================================================================
   Server Name : {APP_NAME}
+  Host OS     : {HOST_OS}
   Localhost   : http://localhost:{PORT}
   LAN IP(s)   : {', '.join([f'http://{ip}:{PORT}' for ip in ips])}
   Port        : {PORT}
@@ -270,9 +292,14 @@ def run_server(show_all_qr: bool = False):
         print(f"    [{r['id']}] {r['name']:<18} -> {r['path']}")
 
     print("\n----------------------------------------------------------------------")
-    print("  WINDOWS FIREWALL TIP:")
-    print("  If your phone cannot load the page, run in admin PowerShell:")
-    print(f"  New-NetFirewallRule -DisplayName 'FileServer_{PORT}' -Direction Inbound -LocalPort {PORT} -Protocol TCP -Action Allow")
+    if os.name == "nt":
+        print("  WINDOWS FIREWALL TIP:")
+        print("  If your phone cannot load the page, run in admin PowerShell:")
+        print(f"  New-NetFirewallRule -DisplayName 'FileServer_{PORT}' -Direction Inbound -LocalPort {PORT} -Protocol TCP -Action Allow")
+    else:
+        print("  LINUX FIREWALL TIP:")
+        print(f"  If your phone cannot load the page, allow port {PORT}/tcp:")
+        print(f"  sudo ufw allow {PORT}/tcp   (or firewall-cmd --add-port={PORT}/tcp --permanent)")
     print("----------------------------------------------------------------------")
     print_qr_codes(
         ips,

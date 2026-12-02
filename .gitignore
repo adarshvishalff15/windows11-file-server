@@ -24,9 +24,13 @@ venv.bak/
 # Server runtime data & security keys
 data/audit.log
 data/secret.key
+data/shares.json
 data/thumbnails/*
 !data/thumbnails/.gitkeep
 *.tmp
+
+# Generated promotional assets
+static/assets/status_poster.png
 
 # Testing and coverage caches
 .pytest_cache/

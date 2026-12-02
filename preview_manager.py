@@ -412,6 +412,36 @@ def read_text_preview(file_path: Path, max_bytes: int = 500_000) -> dict:
         return {"success": False, "error": f"Failed to read text file: {str(e)}"}
 
 
+def save_text_file(file_path: Path, content: str, max_bytes: int = 2_000_000) -> dict:
+    """Safely save edited UTF-8 text or code content to an existing text file."""
+    try:
+        if not isinstance(content, str):
+            return {"success": False, "error": "Invalid text content."}
+
+        raw_bytes = content.encode("utf-8")
+        if len(raw_bytes) > max_bytes:
+            return {"success": False, "error": f"File exceeds maximum editable size ({max_bytes // 1024} KB)."}
+
+        if get_file_category(file_path.suffix) != "text":
+            return {"success": False, "error": "Only text and code files can be edited in-browser."}
+
+        temp_file = file_path.with_name(f".{file_path.name}.{os.getpid()}.tmp")
+        with open(temp_file, "wb") as f:
+            f.write(raw_bytes)
+        temp_file.replace(file_path)
+
+        stat = file_path.stat()
+        return {
+            "success": True,
+            "filename": file_path.name,
+            "total_lines": len(content.splitlines()) or 1,
+            "file_size": stat.st_size,
+            "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+        }
+    except Exception as e:
+        return {"success": False, "error": f"Failed to save text file: {str(e)}"}
+
+
 def get_file_checksum(file_path: Path) -> dict:
     """Calculate SHA-256 checksum and properties for any file."""
     try:
